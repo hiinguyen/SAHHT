@@ -2,13 +2,12 @@
 
     python3 -m tools.status_icon_draw [--out DIR] [--sheet PATH]
 
-Every icon follows `docs/status-icon-brief.md`, as a round coin: a dark navy disc with
-a bold coloured rim and a white glyph, plus a small arrow badge in the top right corner.
-The rim colour is the group (buff green, debuff red, control purple, damage over time
-orange, protection blue or gold) and the badge arrow repeats up or down, so buff and
-debuff stay distinguishable even without colour. Everything is drawn at 512 px and
-downscaled to 128 px, so the PNGs are antialiased; the shapes are plain geometry, so
-the set is deterministic and can be regenerated any time.
+Every icon follows `docs/status-icon-brief.md`, as a dark rounded tile with a bright neon
+glyph, like a buff list panel in a modern action RPG. The glyph colour is the group (buff
+green, debuff red, control purple, damage over time orange, protection blue or gold), with
+a dark tinted body under a glowing edge. Everything is drawn at 512 px and downscaled to
+128 px, so the PNGs are antialiased; the shapes are plain geometry, so the set is
+deterministic and can be regenerated any time.
 """
 
 import argparse
@@ -25,20 +24,18 @@ SIZE = 128
 SS = 4                      # supersampling: drawn at 512, saved at 128
 W = SIZE * SS
 CX = W // 2
-R_OUT = 230                 # rim outer radius, working resolution
-RING = 26                   # rim thickness
-U = 190                     # glyph unit: pixels per 1.0 of glyph coordinates
-O = 8                       # glyph outline, px
+U = 200                     # glyph unit: pixels per 1.0 of glyph coordinates
+O = 12                      # glyph outline, px
 WHITE = (252, 253, 255, 255)
-CHIP = (429, 81)            # arrow badge centre
-CHIP_R = 56
-DISC_HI = (44, 50, 74)
-DISC_LO = (22, 26, 42)
+TILE_MARGIN = 14            # gap between the tile and the canvas edge
+TILE_RADIUS = 92
+TILE_HI = (42, 48, 72)
+TILE_LO = (20, 24, 40)
 
 Palette = namedtuple("Palette", "hi lo dark glow")
 PAL = {
-    "green":  Palette((120, 230, 130), (34, 150, 60), (14, 30, 22), (70, 217, 78)),
-    "red":    Palette((255, 120, 100), (200, 40, 30), (46, 12, 10), (255, 95, 74)),
+    "green":  Palette((96, 240, 128), (34, 150, 60), (14, 30, 22), (70, 217, 78)),
+    "red":    Palette((255, 84, 96), (198, 30, 44), (46, 12, 16), (255, 72, 84)),
     "purple": Palette((185, 140, 255), (110, 40, 190), (28, 12, 48), (168, 107, 255)),
     "orange": Palette((255, 190, 90), (225, 110, 20), (48, 26, 8), (255, 171, 64)),
     "olive":  Palette((205, 225, 90), (115, 140, 25), (32, 38, 12), (183, 209, 62)),
@@ -170,9 +167,9 @@ def _sword(pen, pal):
 
 
 def _orb(pen, pal):
-    pen.dot((0, 0.02), 0.54)
-    pen.dark_line(spiral_pts(0.8, 0.22, 0.30, phase=math.pi), 0.05)
-    for sx, sy, s in ((-0.62, -0.58, 0.12), (0.58, -0.42, 0.09), (0.44, 0.60, 0.10)):
+    pen.dot((0, 0.0), 0.56)
+    pen.poly(_off(star_pts(4, 0.30, 0.09), 0, 0))
+    for sx, sy, s in ((-0.64, -0.58, 0.12), (0.60, -0.42, 0.09), (0.46, 0.60, 0.10)):
         pen.poly(_off(star_pts(4, s, s * 0.42), sx, sy))
 
 
@@ -196,9 +193,15 @@ def _star(pen, pal):
 
 
 def _dodge(pen, pal):
-    pen.line([(-0.76, -0.36), (0.18, -0.36), (0.44, -0.56)], 0.13)
-    pen.line([(-0.66, 0.0), (0.42, 0.0), (0.70, -0.22)], 0.14)
-    pen.line([(-0.58, 0.36), (0.06, 0.36), (0.28, 0.18)], 0.13)
+    """A runner leaning forward, with two speed lines behind."""
+    pen.dot((0.06, -0.66), 0.14)
+    pen.line([(0.01, -0.49), (-0.08, 0.02)], 0.11)
+    pen.line([(-0.04, -0.38), (0.34, -0.27), (0.47, -0.50)], 0.10)
+    pen.line([(-0.01, -0.30), (-0.37, -0.12)], 0.10)
+    pen.line([(-0.08, 0.02), (0.28, 0.25), (0.34, 0.60)], 0.11)
+    pen.line([(-0.08, 0.02), (-0.28, 0.33), (-0.52, 0.38)], 0.11)
+    pen.line([(-0.88, -0.34), (-0.62, -0.34)], 0.09)
+    pen.line([(-0.88, 0.06), (-0.68, 0.06)], 0.08)
 
 
 def _drop(pen, pal):
@@ -250,14 +253,15 @@ def _ctl_stun(pen, pal):
 
 
 def _ctl_freeze(pen, pal):
-    for a in range(0, 360, 60):
+    for i, a in enumerate(range(0, 360, 60)):
         rad = math.radians(a)
         dx, dy = math.cos(rad), math.sin(rad)
         pen.line([(0.05 * dx, 0.05 * dy), (0.90 * dx, 0.90 * dy)], 0.10)
-        for side in (1, -1):
-            ba = rad + side * math.radians(62)
-            bx, by = math.cos(ba), math.sin(ba)
-            pen.line([(0.48 * dx, 0.48 * dy), (0.48 * dx + 0.30 * bx, 0.48 * dy + 0.30 * by)], 0.08)
+        if i % 2 == 0:
+            for side in (1, -1):
+                ba = rad + side * math.radians(62)
+                bx, by = math.cos(ba), math.sin(ba)
+                pen.line([(0.52 * dx, 0.52 * dy), (0.52 * dx + 0.28 * bx, 0.52 * dy + 0.28 * by)], 0.08)
     pen.dot((0, 0), 0.13)
 
 
@@ -403,7 +407,7 @@ def glyph_for(key):
     raise KeyError(key)
 
 
-# ---- coin, arrow badge, icon ---------------------------------------------------------------------
+# ---- tile, neon glyph, icon ----------------------------------------------------------------------
 
 def _mix(a, b, t):
     """Blend colour `a` toward colour `b` by `t` (0-1)."""
@@ -421,154 +425,72 @@ def _vgrad(top, bottom):
     return im
 
 
-def _disc(size, inner, outer):
-    """A radial gradient disc, bright in the middle, as a square image `size` px across."""
-    layer = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    d = ImageDraw.Draw(layer)
-    c = size / 2.0
-    for r in range(int(c), 0, -1):
-        t = r / c
-        d.ellipse((c - r, c - r, c + r, c + r),
-                  fill=tuple(int(inner[i] + (outer[i] - inner[i]) * t ** 1.35) for i in range(3)) + (255,))
-    return layer
-
-
-def _coin(key):
-    """The dark glassy disc with its metallic coloured rim, outer glow and shadow."""
+def _tile(key):
+    """The dark rounded tile the glyph sits on, with a soft shadow and an outer glow."""
     im = Image.new("RGBA", (W, W), (0, 0, 0, 0))
     pal = palette_for(key)
-    box = (CX - R_OUT, CX - R_OUT, CX + R_OUT, CX + R_OUT)
-    disc_r = R_OUT - RING
-    disc_box = (CX - disc_r, CX - disc_r, CX + disc_r, CX + disc_r)
+    m = TILE_MARGIN
+    box = (m, m, W - m, W - m)
 
     glow = Image.new("RGBA", (W, W), (0, 0, 0, 0))
-    ImageDraw.Draw(glow).ellipse(box, fill=pal.glow + (120,))
-    im.alpha_composite(glow.filter(ImageFilter.GaussianBlur(20)))
+    ImageDraw.Draw(glow).rounded_rectangle(box, TILE_RADIUS, fill=pal.glow + (70,))
+    im.alpha_composite(glow.filter(ImageFilter.GaussianBlur(26)))
 
     shadow = Image.new("RGBA", (W, W), (0, 0, 0, 0))
-    ImageDraw.Draw(shadow).ellipse(box, fill=(0, 0, 0, 150))
-    im.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(11)), (0, 10))
+    ImageDraw.Draw(shadow).rounded_rectangle(box, TILE_RADIUS, fill=(0, 0, 0, 150))
+    im.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(16)), (0, 10))
 
-    disc_mask = Image.new("L", (W, W), 0)
-    ImageDraw.Draw(disc_mask).ellipse(disc_box, fill=255)
-    # tint the glass very slightly with the group colour, so the whole icon reads as buff or debuff
-    disc = _vgrad(_mix(DISC_HI, pal.lo, 0.16), _mix(DISC_LO, pal.dark, 0.18))
+    tile = _vgrad(_mix(TILE_HI, pal.lo, 0.06), _mix(TILE_LO, pal.dark, 0.10))
+    mask = Image.new("L", (W, W), 0)
+    ImageDraw.Draw(mask).rounded_rectangle(box, TILE_RADIUS, fill=255)
+    im.paste(tile, (0, 0), mask)
 
-    # light from the upper left: a broad sheen and a hot core
+    # a soft sheen across the top half and a bright inner rim
     sheen = Image.new("RGBA", (W, W), (0, 0, 0, 0))
-    sd = ImageDraw.Draw(sheen)
-    sd.ellipse((CX - disc_r * 1.05, CX - disc_r * 1.45, CX + disc_r * 0.55, CX + disc_r * 0.25),
-               fill=(130, 160, 225, 70))
-    disc.alpha_composite(sheen.filter(ImageFilter.GaussianBlur(55)))
-    # darken the lower right so the disc reads as a sphere
-    vignette = Image.new("RGBA", (W, W), (0, 0, 0, 0))
-    vd = ImageDraw.Draw(vignette)
-    vd.ellipse((CX - disc_r * 0.30, CX + disc_r * 0.10, CX + disc_r * 1.55, CX + disc_r * 1.65),
-               fill=(0, 0, 0, 120))
-    disc.alpha_composite(vignette.filter(ImageFilter.GaussianBlur(50)))
-    im.paste(disc, (0, 0), disc_mask)
-
-    # rim: metallic vertical gradient, then a specular arc at the upper left
-    coin_mask = Image.new("L", (W, W), 0)
-    ImageDraw.Draw(coin_mask).ellipse(box, fill=255)
-    ring = _vgrad(pal.hi, pal.lo)
-    ring.putalpha(ImageChops.multiply(ring.getchannel("A"), coin_mask))
-    ring.paste((0, 0, 0, 0), (0, 0), disc_mask)
-    spec = Image.new("RGBA", (W, W), (0, 0, 0, 0))
-    ImageDraw.Draw(spec).arc((CX - R_OUT + 3, CX - R_OUT + 3, CX + R_OUT - 3, CX + R_OUT - 3),
-                            200, 335, fill=(255, 255, 255, 190), width=RING - 8)
-    spec.putalpha(ImageChops.multiply(spec.getchannel("A"), coin_mask))
-    spec.paste((0, 0, 0, 0), (0, 0), disc_mask)
-    ring.alpha_composite(spec.filter(ImageFilter.GaussianBlur(3)))
-    dark = Image.new("RGBA", (W, W), (0, 0, 0, 0))
-    ImageDraw.Draw(dark).arc((CX - R_OUT + 3, CX - R_OUT + 3, CX + R_OUT - 3, CX + R_OUT - 3),
-                             15, 125, fill=(0, 0, 0, 120), width=RING - 10)
-    dark.putalpha(ImageChops.multiply(dark.getchannel("A"), coin_mask))
-    dark.paste((0, 0, 0, 0), (0, 0), disc_mask)
-    ring.alpha_composite(dark.filter(ImageFilter.GaussianBlur(4)))
-    im.alpha_composite(ring)
+    ImageDraw.Draw(sheen).rounded_rectangle((m + 3, m + 3, W - m - 3, W // 2), TILE_RADIUS - 3,
+                                            fill=(255, 255, 255, 26))
+    im.alpha_composite(sheen.filter(ImageFilter.GaussianBlur(18)))
 
     d = ImageDraw.Draw(im)
-    edge = tuple(int(c * 0.55) for c in pal.lo) + (255,)
-    d.ellipse(box, outline=edge, width=6)
-    d.ellipse(disc_box, outline=(9, 11, 20, 255), width=5)
-    # a thin bright inner lip on the rim catches the light
-    lip = Image.new("RGBA", (W, W), (0, 0, 0, 0))
-    ImageDraw.Draw(lip).arc((CX - R_OUT + RING + 2, CX - R_OUT + RING + 2,
-                             CX + R_OUT - RING - 2, CX + R_OUT - RING - 2),
-                            196, 342, fill=(255, 255, 255, 70), width=3)
-    im.alpha_composite(lip.filter(ImageFilter.GaussianBlur(1)))
-
+    d.rounded_rectangle(box, TILE_RADIUS, outline=(8, 10, 18, 255), width=6)
+    d.rounded_rectangle((m + 5, m + 5, W - m - 5, W - m - 5), TILE_RADIUS - 5,
+                        outline=(126, 142, 186, 90), width=2)
     return im, pal
 
 
-def _badge_arrow(im, up):
-    """A gem-like green or red badge with a white up or down arrow, at the top right."""
-    cx, cy = CHIP[0], CHIP[1]
-    box = (cx - CHIP_R, cy - CHIP_R, cx + CHIP_R, cy + CHIP_R)
-    fill = (72, 210, 96) if up else (236, 74, 58)
+def _neon_glyph(layer, pal):
+    """Split the glyph silhouette into a dark tinted body and a bright neon edge, with its glow."""
+    lum = layer.convert("L")
+    alpha = layer.getchannel("A")
+    body = ImageChops.multiply(lum.point(lambda v: 255 if v > 190 else 0), alpha)
+    stroke = ImageChops.multiply(lum.point(lambda v: 255 - v), alpha)
 
-    shadow = Image.new("RGBA", (W, W), (0, 0, 0, 0))
-    ImageDraw.Draw(shadow).ellipse(box, fill=(0, 0, 0, 190))
-    im.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(4)), (0, 4))
+    fill = Image.new("RGBA", (W, W), _mix(pal.lo, pal.dark, 0.55) + (0,))
+    fill.putalpha(ImageChops.multiply(body, Image.new("L", (W, W), 205)))
 
-    d = ImageDraw.Draw(im)
-    d.ellipse((cx - CHIP_R - 7, cy - CHIP_R - 7, cx + CHIP_R + 7, cy + CHIP_R + 7),
-              fill=(18, 22, 36, 255))
-    gem = _disc(CHIP_R * 2, tuple(min(255, int(c * 1.35)) for c in fill), tuple(int(c * 0.62) for c in fill))
-    mask = Image.new("L", gem.size, 0)
-    ImageDraw.Draw(mask).ellipse((0, 0, gem.width - 1, gem.height - 1), fill=255)
-    im.paste(gem, (cx - CHIP_R, cy - CHIP_R), mask)
-    # glassy highlight and a thin bright rim
-    gloss = Image.new("RGBA", (W, W), (0, 0, 0, 0))
-    ImageDraw.Draw(gloss).ellipse((cx - CHIP_R * 0.80, cy - CHIP_R * 0.92,
-                                   cx + CHIP_R * 0.30, cy - CHIP_R * 0.02),
-                                  fill=(255, 255, 255, 150))
-    gloss_mask = Image.new("L", (W, W), 0)
-    ImageDraw.Draw(gloss_mask).ellipse(box, fill=255)
-    gloss.putalpha(ImageChops.multiply(gloss.getchannel("A"), gloss_mask))
-    im.alpha_composite(gloss.filter(ImageFilter.GaussianBlur(5)))
-    d.ellipse(box, outline=(255, 255, 255, 120), width=3)
+    edge = _vgrad(_mix(pal.hi, (255, 255, 255), 0.50), pal.hi)
+    edge.putalpha(stroke)
 
-    chevron = [(-17, 11), (0, -11), (17, 11)] if up else [(-17, -11), (0, 11), (17, -11)]
-    for grow, col in ((7, (18, 22, 36, 255)), (0, (255, 255, 255, 255))):
-        pts = [(cx + x * (1 + grow / 22.0), cy + y * (1 + grow / 22.0)) for x, y in chevron]
-        d.polygon(pts, fill=col)
-
-
-def _shade_glyph(layer, pal):
-    """Recolour the white glyph body with a soft top-down gradient and add a coloured glow."""
-    r, g, b, a = layer.split()
-    bright = ImageChops.multiply(r.point(lambda v: 255 if v > 190 else 0),
-                                 g.point(lambda v: 255 if v > 190 else 0))
-    bright = ImageChops.multiply(bright, b.point(lambda v: 255 if v > 190 else 0))
-    body = ImageChops.multiply(bright, a)
-
-    shaded = layer.copy()
-    shaded.paste(_vgrad((255, 255, 255), (224, 232, 246)), (0, 0), body)
-
-    halo = Image.new("RGBA", (W, W), pal.glow + (0,))
-    halo.putalpha(ImageChops.multiply(body.filter(ImageFilter.GaussianBlur(10)),
-                                      Image.new("L", (W, W), 115)))
-    # a soft shadow under the glyph lifts it off the glass
-    shadow = Image.new("RGBA", (W, W), (6, 8, 16, 0))
-    shadow.putalpha(ImageChops.multiply(body.filter(ImageFilter.GaussianBlur(7)),
-                                        Image.new("L", (W, W), 130)))
-    return halo, shadow, shaded
+    glow = Image.new("RGBA", (W, W), pal.glow + (0,))
+    glow.putalpha(ImageChops.multiply(stroke.filter(ImageFilter.GaussianBlur(12)),
+                                      Image.new("L", (W, W), 230)))
+    hot = Image.new("RGBA", (W, W), (255, 255, 255, 0))
+    hot.putalpha(ImageChops.multiply(stroke.filter(ImageFilter.GaussianBlur(3)),
+                                     Image.new("L", (W, W), 120)))
+    return glow, hot, fill, edge
 
 
 def draw_icon(key):
     """The finished 128 px RGBA PNG image for one icon key."""
-    im, pal = _coin(key)
-    if key.endswith("_up") or key.endswith("_down"):
-        _badge_arrow(im, key.endswith("_up"))
+    im, pal = _tile(key)
     layer = Image.new("RGBA", (W, W), (0, 0, 0, 0))
-    pen = Pen(layer, pal.dark)
+    pen = Pen(layer, (0, 0, 0))   # silhouette: white shapes, black outline and details
     glyph_for(key)(pen, pal)
-    halo, shadow, shaded = _shade_glyph(layer, pal)
-    im.alpha_composite(halo)
-    im.alpha_composite(shadow, (0, 6))
-    im.alpha_composite(shaded)
+    glow, hot, fill, edge = _neon_glyph(layer, pal)
+    im.alpha_composite(glow)
+    im.alpha_composite(fill)
+    im.alpha_composite(edge)
+    im.alpha_composite(hot)
     return im.resize((SIZE, SIZE), Image.LANCZOS)
 
 
