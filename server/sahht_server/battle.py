@@ -10,6 +10,8 @@ returns (`game_battle_scene.lua`). Frame shapes used here:
   cast, because the client draws MISS for a health of 0
 - `buff_skill` {src, des, name, hurt}: a damage-over-time tick
 - `add_buff` / `remove_buff` {src, name}: status art (`skill_effect/buff/<name>.lua`)
+- `status` {src, icons: [[key, count], ...]}: the status bar above a unit's health bar, sent when it
+  changes (`battle_art.status_icons`; the client patch in `tools/patch_apk.py` draws it)
 - `cur_data` {pos: {maxHp, tempHp}}: authoritative HP after every action
 - `death` pos, `reenter` {src} (revive), and finally `winer`
 
@@ -21,7 +23,7 @@ from dataclasses import dataclass, field
 
 from .battle_unit import Buff, Dot, Unit
 from .battle_art import (CONTROL_ART, CRIT_MULTIPLIER, DOT_ART, DOT_TICK_ART, GENERIC_ART,
-                         HEAL_ART, INVINCIBLE_ART, MISS_ART, SHIELD_ART, STAT_ART, buff_art)
+                         HEAL_ART, INVINCIBLE_ART, MISS_ART, SHIELD_ART, STAT_ART, buff_art, status_icons)
 from .leader_battle import LeaderCasts
 
 MAX_ROUNDS = 30          # the battle scene shows "round n/30"
@@ -83,12 +85,14 @@ class Battle(LeaderCasts):
         self.layouts = layouts or (default, default)
         self.frames = []
         self._open = []     # casts resolving whose frame is not written yet
+        self._icons = {}    # pos -> the status icons the client shows now
         self.round = 1
         self._init_leaders(leaders, mods)
 
     def run(self):
         self._apply_passives()
         self._before_battle()
+        self._sync_status()
         for self.round in range(1, MAX_ROUNDS + 1):
             if self._over():
                 break
@@ -121,6 +125,15 @@ class Battle(LeaderCasts):
     def _emit_art(self, art):
         for pos, name in dict.fromkeys(art):
             self.emit("add_buff", {"src": pos, "name": name})
+        self._sync_status()
+
+    def _sync_status(self):
+        """One `status` frame per unit whose icons changed since the last one."""
+        for unit in self.units:
+            icons = status_icons(unit)
+            if icons != self._icons.get(unit.pos, []):
+                self._icons[unit.pos] = icons
+                self.emit("status", {"src": unit.pos, "icons": icons})
 
     # ---- unit queries ----------------------------------------------------
 
@@ -271,12 +284,14 @@ class Battle(LeaderCasts):
             self._emit_hp({unit.pos})
             if unit.hp <= 0:
                 self._die(unit, None, depth=0)  # clears the DoTs; a revive starts clean
-                return
+                break
+        self._sync_status()
 
     def _round_end(self):
         for unit in self.units:
             for buff in unit.end_round():
                 self.emit("remove_buff", {"src": unit.pos, "name": buff_art(buff.stat, buff.value)})
+        self._sync_status()
 
     def _take_turns(self, unit):
         if unit.attacker_side:
@@ -285,6 +300,7 @@ class Battle(LeaderCasts):
         while unit.extra_actions > 0 and unit.alive and not self._over():
             unit.extra_actions -= 1
             self._turn(unit)
+        self._sync_status()
 
     def _turn(self, unit):
         if not unit.alive:
@@ -406,6 +422,7 @@ class Battle(LeaderCasts):
         self._emit_hp(cast.changed | {u.pos for u in cast.revived})
         self._emit_art(cast.art)
         self._settle_deaths(cast)
+        self._sync_status()
         if cast.depth > 0:
             return
         caster = cast.caster

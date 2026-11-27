@@ -178,3 +178,47 @@ class ReactionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StatusBarTests(unittest.TestCase):
+    """`status` frames: the icons the client draws above a unit's health bar."""
+
+    @staticmethod
+    def latest(frames, pos):
+        seen = [f["param"]["icons"] for f in frames if f["flag"] == "status" and f["param"]["src"] == pos]
+        return seen[-1] if seen else None
+
+    def test_battle_long_buff_shows_from_the_first_frame(self):
+        rally = skill([{"op": "buff", "target": "ally_all", "stat": "patk", "value": 30,
+                        "rounds": 3}], trigger="before_battle")
+        _, frames = run([unit(0, skills=[rally])], [unit(100, hp=10**6, patk=0)])
+        self.assertEqual(self.latest(frames[:5], 0), [["sword_up", 1]])
+
+    def test_control_dot_and_debuff_come_before_buffs(self):
+        hex_ = skill([{"op": "control", "target": "target", "kind": "freeze", "rounds": 2},
+                      {"op": "dot", "target": "target", "kind": "burn", "scale": 5,
+                       "of": "target_max_hp", "rounds": 3},
+                      {"op": "buff", "target": "target", "stat": "def", "value": -20, "rounds": 3},
+                      {"op": "buff", "target": "target", "stat": "speed", "value": 10, "rounds": 3}],
+                     once=True)
+        _, frames = run([unit(0, skills=[hex_])], [unit(100, hp=10**6, patk=0)])
+        self.assertEqual(self.latest(frames[:next(i for i, f in enumerate(frames[1:], 1) if f["flag"] == "sort")], 100),
+                         [["ctl_freeze", 1], ["dot_burn", 1], ["armor_down", 1], ["speed_up", 1]])
+
+    def test_icon_goes_when_the_status_ends(self):
+        stun = skill([{"op": "control", "target": "target", "kind": "stun", "rounds": 1}], once=True)
+        _, frames = run([unit(0, skills=[stun], speed=200)], [unit(100, hp=10**6, patk=0)])
+        seen = [f["param"]["icons"] for f in frames if f["flag"] == "status" and f["param"]["src"] == 100]
+        self.assertEqual(seen[:2], [[["ctl_stun", 1]], []])
+
+    def test_unchanged_icons_send_no_frame(self):
+        _, frames = run([unit(0)], [unit(100, hp=10**6, patk=0)])
+        self.assertEqual(flags(frames, "status"), [])
+
+    def test_stacked_buff_reports_its_stacks_and_less_damage_taken_is_a_buff(self):
+        ward = skill([{"op": "buff", "target": "self", "stat": "dmg_taken", "value": -10,
+                       "rounds": 5, "max_stack": 3}], skill_id=7, cd=0)
+        _, frames = run([unit(0, hp=10**6, patk=0)], [unit(100, hp=10**6, patk=0, skills=[ward])])
+        icons = self.latest(frames, 100)
+        self.assertEqual(icons[0][0], "drop_up")
+        self.assertGreaterEqual(icons[0][1], 2)

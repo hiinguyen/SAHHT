@@ -6,6 +6,8 @@ import unittest
 import zipfile
 from pathlib import Path
 
+from PIL import Image
+
 from tools import patch_apk
 
 APK = Path(__file__).resolve().parents[2] / "sahht-sl-1.5.0.apk"
@@ -107,6 +109,9 @@ BATTLE_LUA = (
     '            else\n'
     '                self:setCanGo(true,"dengchang anim")\n'
     '            end\n'
+    '        bgSpr:addChild(bar,0,99);\n'
+    'function game_battle_scene.hurtLableAnchor(self,object)\n'
+    '        elseif(tempFlag == "skill_hero")then\n'
 )
 
 
@@ -125,6 +130,31 @@ class ReenterUnlockTests(unittest.TestCase):
     def test_a_revive_frame_without_a_sprite_unlocks_playback_instead_of_failing(self):
         out = patch_apk.apply_client_fixes(BATTLE_ENTRY, BATTLE_LUA)
         self.assertIn('elseif(tempFlag == "reenter" and self:shhhtAnimTab(tempFrameData.param.src) ~= nil)then', out)
+
+    def test_status_frames_draw_icons_above_the_health_bar(self):
+        out = patch_apk.apply_client_fixes(BATTLE_ENTRY, BATTLE_LUA)
+        self.assertIn('elseif(tempFlag == "status")then', out)
+        # tick adds one to m_canGo before every frame; a branch that never frees it freezes the fight.
+        branch = out.split('elseif(tempFlag == "status")then', 1)[1].split("elseif", 1)[0]
+        self.assertIn('self:setCanGo(true,"status")', branch)
+        self.assertIn('animTable["shhhtHpBg"] = bgSpr', out)
+        self.assertIn("function game_battle_scene.shhhtStatusFunc", out)
+
+    def test_the_patched_apk_carries_the_status_icons_that_have_art(self):
+        from unittest import mock
+        from tools import status_icons
+        with tempfile.TemporaryDirectory() as tmp:
+            art = Path(tmp) / "art"
+            art.mkdir()
+            Image.new("RGBA", (8, 8)).save(art / "st_sword_up.png")
+            src, dst = Path(tmp) / "src.apk", Path(tmp) / "dst.apk"
+            with zipfile.ZipFile(src, "w") as z:
+                z.writestr("readme.txt", "x")
+            with mock.patch.object(status_icons, "ART_DIR", art):
+                patch_apk.write_patched_apk(src, dst, NEW_URL)
+            names = set(zipfile.ZipFile(dst).namelist())
+        self.assertIn("assets/iphonehd/st_sword_up.png", names)
+        self.assertNotIn("assets/iphonehd/st_sword_down.png", names)
 
     def test_fails_when_the_shipped_battle_scene_has_changed(self):
         with self.assertRaises(ValueError):

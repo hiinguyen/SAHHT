@@ -18,6 +18,8 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+from tools import status_icons
+
 SIGNATURE = b"XXTEA"
 LUA_KEY = b"aaa"
 CONFIG_ENTRY = "assets/lua/game_version_config.lua"
@@ -27,6 +29,7 @@ _MASK = 0xFFFFFFFF
 URL_RE = re.compile(r"^https?://[A-Za-z0-9.\-]+(:\d{1,5})?(/[A-Za-z0-9._~\-/]*)?$")
 URL_LINE_RE = re.compile(r'^(SERVER_LIST_URL_(NET|CN)\s*=\s*)"[^"\n]*"', re.MULTILINE)
 PLAYBACK_SPEEDUP = 1.5
+STATUS_BAR_LUA = (Path(__file__).parent / "client_lua" / "status_bar.lua").read_text(encoding="utf-8")
 # Fixes to client Lua bugs that the server cannot work around: entry -> [(shipped text, replacement)].
 # Each shipped text must occur exactly once, so a changed client fails loudly instead of silently.
 CLIENT_FIXES = {
@@ -101,6 +104,17 @@ CLIENT_FIXES = {
          '        --[[--if(tempAnim ~= nil) then\n'),
         ('        elseif(tempFlag == "reenter")then\n',
          '        elseif(tempFlag == "reenter" and self:shhhtAnimTab(tempFrameData.param.src) ~= nil)then\n'),
+        # Status bar above the health bar (`status` frames, icons from tools/status_icons.py).
+        ('        bgSpr:addChild(bar,0,99);\n',
+         '        bgSpr:addChild(bar,0,99);\n'
+         '        animTable["shhhtHpBg"] = bgSpr; -- SAHHT: the status bar hangs on it\n'),
+        ('function game_battle_scene.hurtLableAnchor(self',
+         STATUS_BAR_LUA + 'function game_battle_scene.hurtLableAnchor(self'),
+        ('        elseif(tempFlag == "skill_hero")then\n',
+         '        elseif(tempFlag == "status")then\n'
+         '            self:shhhtStatusFunc(tempFrameData.param);\n'
+         '            self:setCanGo(true,"status"); -- SAHHT: tick locked the playback for this frame, a draw-only frame frees it\n'
+         '        elseif(tempFlag == "skill_hero")then\n'),
     ],
     # Everything the client animates (battles, popups, scene changes, menus) runs on the cocos2d-x
     # scheduler, so one time scale makes the whole game PLAYBACK_SPEEDUP times faster. The game's own
@@ -288,6 +302,12 @@ def write_patched_apk(src: Path, dst: Path, url: str) -> None:
             out.compress_type = info.compress_type
             out.external_attr = info.external_attr
             zout.writestr(out, data)
+        names = set(zin.namelist())
+        for key, png in status_icons.load_art().items():
+            entry = f"assets/iphonehd/st_{key}.png"
+            if entry in names:
+                raise ValueError(f"{entry} is already in the APK")
+            zout.writestr(zipfile.ZipInfo(entry, date_time=(1980, 1, 1, 0, 0, 0)), png)
 
 
 # ---- align and sign -------------------------------------------------------
