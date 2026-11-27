@@ -1,6 +1,6 @@
 """The status-bar icons the battle scene shows above a unit's health bar.
 
-The art is drawn outside the repo (`docs/status-icon-brief.md` is the prompt) and dropped into
+The art follows `docs/status-icon-brief.md` and `tools/status_icon_draw.py` draws the set into
 `tools/status_icon_art/` as `st_<key>.png`, one square RGBA PNG per key of `icon_keys()`.
 `tools/patch_apk.py` adds them to the APK as `assets/iphonehd/st_<key>.png`; the client draws a
 key with no file as nothing, so a partial set is fine.

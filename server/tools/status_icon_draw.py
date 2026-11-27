@@ -1,13 +1,14 @@
 """Draw the status-bar icon set `st_<key>.png` that `tools/status_icons.py` ships.
 
-    python3 -m tools.status_icon_draw [--out DIR] [--sheet PATH]
+    python3 -m tools.status_icon_draw [--out DIR] [--sheet PATH] [--buff-sheet PATH]
 
-Every icon follows `docs/status-icon-brief.md`, as a dark rounded tile with a bright neon
-glyph, like a buff list panel in a modern action RPG. The glyph colour is the group (buff
-green, debuff red, control purple, damage over time orange, protection blue or gold), with
-a dark tinted body under a glowing edge. Everything is drawn at 512 px and downscaled to
-128 px, so the PNGs are antialiased; the shapes are plain geometry, so the set is
-deterministic and can be regenerated any time.
+Every icon follows `docs/status-icon-brief.md`, as a black rounded plate with a glowing
+neon frame, like the buff and debuff panel of a modern action RPG: a white-hot glyph body
+inside a saturated coloured rim, with a wide bloom in the group colour. The rim colour is
+the group (buff green, debuff red, control purple, damage over time orange, protection blue
+or gold). Everything is drawn at 512 px and downscaled to 128 px, so the PNGs are
+antialiased; the shapes are plain geometry, so the set is deterministic and can be
+regenerated any time.
 """
 
 import argparse
@@ -24,24 +25,26 @@ SIZE = 128
 SS = 4                      # supersampling: drawn at 512, saved at 128
 W = SIZE * SS
 CX = W // 2
-U = 200                     # glyph unit: pixels per 1.0 of glyph coordinates
-O = 12                      # glyph outline, px
+U = 164                     # glyph unit: pixels per 1.0 of glyph coordinates
+O = 22                      # coloured rim drawn around every shape, px
 WHITE = (252, 253, 255, 255)
 TILE_MARGIN = 14            # gap between the tile and the canvas edge
 TILE_RADIUS = 92
-TILE_HI = (42, 48, 72)
-TILE_LO = (20, 24, 40)
+TILE_HI = (34, 41, 60)
+TILE_LO = (7, 9, 15)
+TILE_BORDER = 20            # coloured frame width, px at 512 (5 px at 128)
+RIM_BLUR = 10               # softness of the outer neon glow, px at 512
 
-Palette = namedtuple("Palette", "hi lo dark glow")
+Palette = namedtuple("Palette", "hi lo glow")
 PAL = {
-    "green":  Palette((96, 240, 128), (34, 150, 60), (14, 30, 22), (70, 217, 78)),
-    "red":    Palette((255, 84, 96), (198, 30, 44), (46, 12, 16), (255, 72, 84)),
-    "purple": Palette((185, 140, 255), (110, 40, 190), (28, 12, 48), (168, 107, 255)),
-    "orange": Palette((255, 190, 90), (225, 110, 20), (48, 26, 8), (255, 171, 64)),
-    "olive":  Palette((205, 225, 90), (115, 140, 25), (32, 38, 12), (183, 209, 62)),
-    "blue":   Palette((120, 190, 255), (25, 95, 190), (10, 24, 44), (78, 166, 255)),
-    "gold":   Palette((255, 215, 110), (215, 140, 20), (46, 30, 8), (255, 205, 60)),
-    "sky":    Palette((170, 220, 255), (60, 130, 190), (12, 28, 44), (140, 214, 255)),
+    "green":  Palette((82, 238, 70), (18, 148, 30), (60, 240, 46)),
+    "red":    Palette((255, 60, 76), (172, 12, 32), (255, 42, 62)),
+    "purple": Palette((186, 126, 255), (100, 30, 190), (164, 86, 255)),
+    "orange": Palette((255, 176, 60), (218, 96, 12), (255, 148, 36)),
+    "olive":  Palette((200, 226, 70), (106, 136, 18), (180, 210, 46)),
+    "blue":   Palette((104, 186, 255), (18, 86, 198), (56, 154, 255)),
+    "gold":   Palette((255, 208, 84), (210, 130, 10), (255, 196, 36)),
+    "sky":    Palette((158, 218, 255), (48, 122, 190), (120, 204, 255)),
 }
 
 
@@ -174,14 +177,20 @@ def _orb(pen, pal):
 
 
 def _armor(pen, pal):
-    pen.poly([(-0.58, -0.64), (0.58, -0.64), (0.58, -0.02), (0.0, 0.70), (-0.58, -0.02)])
-    pen.dark_line([(0, -0.58), (0, 0.54)], 0.05)
-    pen.dark_line([(-0.56, -0.30), (0.56, -0.30)], 0.05)
+    pen.poly([(-0.62, -0.70), (0.62, -0.70), (0.62, -0.02), (0.0, 0.76), (-0.62, -0.02)])
+    # an inset bevel instead of a cross, so the shield stays a shield next to the health heart
+    pen.dark_line([(-0.44, -0.52), (0.44, -0.52), (0.44, -0.06), (0.0, 0.50),
+                   (-0.44, -0.06), (-0.44, -0.52)], 0.05)
 
 
 def _speed(pen, pal):
-    for x0 in (-0.68, -0.22, 0.24):
-        pen.line([(x0, -0.50), (x0 + 0.36, 0.0), (x0, 0.50)], 0.15)
+    """A high-top boot with speed lines, as in the reference buff panel."""
+    pen.poly([(-0.30, -0.70), (0.16, -0.70), (0.08, -0.18), (0.30, -0.04), (0.68, 0.06),
+              (0.84, 0.28), (0.82, 0.44), (0.62, 0.52), (0.02, 0.52), (-0.30, 0.30)])
+    pen.dark_line([(-0.24, -0.58), (0.12, -0.58)], 0.06)
+    pen.dark_line([(-0.04, 0.40), (0.70, 0.40)], 0.05)
+    for y in (-0.28, 0.20):
+        pen.line([(-1.00, y), (-0.70, y)], 0.10)
 
 
 def _heart(pen, pal):
@@ -306,7 +315,7 @@ def _ctl_silence(pen, pal):
         pts = [(-0.02 + r * math.cos(math.radians(a)), r * math.sin(math.radians(a)))
                for a in range(-55, 56, 10)]
         pen.line(pts, 0.08)
-    pen.line([(-0.82, 0.76), (0.64, -0.58)], 0.11, fill=pal.hi + (255,))
+    pen.line([(-0.82, 0.76), (0.64, -0.58)], 0.11)
 
 
 def _ctl_chaos(pen, pal):
@@ -414,70 +423,78 @@ def _mix(a, b, t):
     return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
 
 
-def _vgrad(top, bottom):
-    """A full-canvas vertical gradient."""
-    im = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+def _vgrad(top, bottom, w=W, h=W):
+    """A vertical gradient of the given size."""
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    for y in range(W):
-        t = y / (W - 1)
-        d.line([(0, y), (W, y)],
+    for y in range(h):
+        t = y / max(h - 1, 1)
+        d.line([(0, y), (w, y)],
                fill=tuple(int(top[i] + (bottom[i] - top[i]) * t) for i in range(3)) + (255,))
     return im
 
 
 def _tile(key):
-    """The dark rounded tile the glyph sits on, with a soft shadow and an outer glow."""
+    """The rounded plate the glyph sits on: a near-black body inside a glowing coloured frame."""
     im = Image.new("RGBA", (W, W), (0, 0, 0, 0))
     pal = palette_for(key)
     m = TILE_MARGIN
     box = (m, m, W - m, W - m)
 
-    glow = Image.new("RGBA", (W, W), (0, 0, 0, 0))
-    ImageDraw.Draw(glow).rounded_rectangle(box, TILE_RADIUS, fill=pal.glow + (70,))
-    im.alpha_composite(glow.filter(ImageFilter.GaussianBlur(26)))
+    # the frame glows onto the battle background, like the plate rim in the reference
+    bloom = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+    ImageDraw.Draw(bloom).rounded_rectangle(box, TILE_RADIUS, outline=pal.glow + (130,),
+                                            width=TILE_BORDER)
+    im.alpha_composite(bloom.filter(ImageFilter.GaussianBlur(24)))
 
-    shadow = Image.new("RGBA", (W, W), (0, 0, 0, 0))
-    ImageDraw.Draw(shadow).rounded_rectangle(box, TILE_RADIUS, fill=(0, 0, 0, 150))
-    im.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(16)), (0, 10))
-
-    tile = _vgrad(_mix(TILE_HI, pal.lo, 0.06), _mix(TILE_LO, pal.dark, 0.10))
+    body = _vgrad(TILE_HI, TILE_LO)
     mask = Image.new("L", (W, W), 0)
     ImageDraw.Draw(mask).rounded_rectangle(box, TILE_RADIUS, fill=255)
-    im.paste(tile, (0, 0), mask)
+    im.paste(body, (0, 0), mask)
 
-    # a soft sheen across the top half and a bright inner rim
-    sheen = Image.new("RGBA", (W, W), (0, 0, 0, 0))
-    ImageDraw.Draw(sheen).rounded_rectangle((m + 3, m + 3, W - m - 3, W // 2), TILE_RADIUS - 3,
-                                            fill=(255, 255, 255, 26))
-    im.alpha_composite(sheen.filter(ImageFilter.GaussianBlur(18)))
+    # the frame is a vertical gradient: a lit top edge, a saturated middle, a dark base
+    frame = _vgrad(_mix(pal.hi, (255, 255, 255), 0.10), _mix(pal.lo, (0, 0, 0), 0.10))
+    band = Image.new("L", (W, W), 0)
+    ImageDraw.Draw(band).rounded_rectangle(box, TILE_RADIUS, outline=255, width=TILE_BORDER)
+    im.paste(frame, (0, 0), band)
 
+    # dark hairlines give the frame an outer edge and an inner seam
     d = ImageDraw.Draw(im)
-    d.rounded_rectangle(box, TILE_RADIUS, outline=(8, 10, 18, 255), width=6)
-    d.rounded_rectangle((m + 5, m + 5, W - m - 5, W - m - 5), TILE_RADIUS - 5,
-                        outline=(126, 142, 186, 90), width=2)
+    d.rounded_rectangle(box, TILE_RADIUS, outline=(0, 0, 0, 160), width=3)
+    d.rounded_rectangle((m + TILE_BORDER, m + TILE_BORDER, W - m - TILE_BORDER, W - m - TILE_BORDER),
+                        TILE_RADIUS - TILE_BORDER, outline=(0, 0, 0, 150), width=2)
+
+    # a glassy sheen over the top half, brightest at the top-left corner
+    sheen = Image.new("RGBA", (W, W), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(sheen)
+    sd.rounded_rectangle((m + TILE_BORDER, m + TILE_BORDER, W - m - TILE_BORDER, W // 2),
+                         TILE_RADIUS - TILE_BORDER, fill=(255, 255, 255, 20))
+    sd.ellipse((m + 22, m + 18, m + 210, m + 130), fill=(255, 255, 255, 22))
+    sheen.putalpha(ImageChops.multiply(sheen.getchannel("A"),
+                                       mask.point(lambda v: 255 if v else 0)))
+    im.alpha_composite(sheen.filter(ImageFilter.GaussianBlur(22)))
     return im, pal
 
 
 def _neon_glyph(layer, pal):
-    """Split the glyph silhouette into a dark tinted body and a bright neon edge, with its glow."""
-    lum = layer.convert("L")
-    alpha = layer.getchannel("A")
-    body = ImageChops.multiply(lum.point(lambda v: 255 if v > 190 else 0), alpha)
-    stroke = ImageChops.multiply(lum.point(lambda v: 255 - v), alpha)
+    """Split the glyph into a white-hot body, a saturated rim and a wide bloom."""
+    fill = layer.convert("L").point(lambda v: 255 if v > 190 else 0)   # the white fill only
+    silhouette = layer.getchannel("A")                                 # fill plus its rim
+    rim = ImageChops.subtract(silhouette, fill)
 
-    fill = Image.new("RGBA", (W, W), _mix(pal.lo, pal.dark, 0.55) + (0,))
-    fill.putalpha(ImageChops.multiply(body, Image.new("L", (W, W), 205)))
-
-    edge = _vgrad(_mix(pal.hi, (255, 255, 255), 0.50), pal.hi)
-    edge.putalpha(stroke)
-
+    wide = silhouette.filter(ImageFilter.GaussianBlur(30)).point(lambda v: int(v * 0.45))
+    tight = silhouette.filter(ImageFilter.GaussianBlur(RIM_BLUR)).point(lambda v: int(v * 0.90))
     glow = Image.new("RGBA", (W, W), pal.glow + (0,))
-    glow.putalpha(ImageChops.multiply(stroke.filter(ImageFilter.GaussianBlur(12)),
-                                      Image.new("L", (W, W), 230)))
-    hot = Image.new("RGBA", (W, W), (255, 255, 255, 0))
-    hot.putalpha(ImageChops.multiply(stroke.filter(ImageFilter.GaussianBlur(3)),
-                                     Image.new("L", (W, W), 120)))
-    return glow, hot, fill, edge
+    glow.putalpha(wide)
+    hot = Image.new("RGBA", (W, W), pal.glow + (0,))
+    hot.putalpha(tight)
+
+    core = _vgrad(_mix((255, 255, 255), pal.hi, 0.02), _mix((255, 255, 255), pal.hi, 0.14))
+    core.putalpha(fill)
+
+    edge = _vgrad(_mix(pal.hi, (255, 255, 255), 0.10), _mix(pal.lo, (0, 0, 0), 0.05))
+    edge.putalpha(rim)
+    return glow, hot, core, edge
 
 
 def draw_icon(key):
@@ -486,28 +503,90 @@ def draw_icon(key):
     layer = Image.new("RGBA", (W, W), (0, 0, 0, 0))
     pen = Pen(layer, (0, 0, 0))   # silhouette: white shapes, black outline and details
     glyph_for(key)(pen, pal)
-    glow, hot, fill, edge = _neon_glyph(layer, pal)
-    im.alpha_composite(glow)
-    im.alpha_composite(fill)
-    im.alpha_composite(edge)
-    im.alpha_composite(hot)
+    for part in _neon_glyph(layer, pal):
+        im.alpha_composite(part)
     return im.resize((SIZE, SIZE), Image.LANCZOS)
+
+
+def _font(path, size):
+    try:
+        return ImageFont.truetype(path, size)
+    except OSError:
+        try:
+            return ImageFont.load_default(size=size)
+        except TypeError:
+            return ImageFont.load_default()
+
+
+def _text(d, xy, text, font, fill=(238, 242, 252, 255), shadow=(0, 0, 0, 190)):
+    """Text with the hard drop shadow the reference panel uses."""
+    d.text((xy[0] + 2, xy[1] + 2), text, font=font, fill=shadow)
+    d.text(xy, text, font=font, fill=fill)
 
 
 def sheet(icons, path):
     """A contact sheet of every icon with its key, for eyeballing the whole set."""
     cols, cell = 7, 156
     rows = math.ceil(len(icons) / cols)
-    im = Image.new("RGBA", (cols * cell, rows * cell), (34, 38, 52, 255))
+    im = Image.new("RGBA", (cols * cell, rows * cell), (30, 36, 50, 255))
     d = ImageDraw.Draw(im)
-    try:
-        font = ImageFont.load_default(size=13)
-    except TypeError:
-        font = ImageFont.load_default()
+    font = _font("/usr/share/fonts/droid/DroidSans.ttf", 13)
     for i, key in enumerate(sorted(icons)):
         x, y = (i % cols) * cell, (i // cols) * cell
         im.alpha_composite(icons[key], dest=(x + 14, y + 6))
         d.text((x + 14, y + 136), key, fill=(230, 232, 240, 255), font=font)
+    im.save(path)
+
+
+BUFF_PAIRS = (("heart", "HP Cap"), ("sword", "ATK"), ("armor", "DEF"), ("speed", "SPD"),
+              ("target", "Hit"), ("dodge", "Dodge"), ("crit", "Crit"))
+
+
+def buff_sheet(icons, path):
+    """The reference panel: a Buff/Debuff table of green increases and red reductions."""
+    tile_w, tile_h, gap, margin, header = 540, 150, 16, 24, 104
+    width = 2 * tile_w + gap + 2 * margin
+    height = header + len(BUFF_PAIRS) * (tile_h + gap) + margin
+    im = Image.new("RGBA", (width, height), (27, 34, 50, 255))
+
+    # a quiet vertical shade and a faint blue tech texture in the top-right, like the reference
+    im.paste(_vgrad((36, 44, 64), (20, 26, 40), width, height), (0, 0))
+    pattern = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    pd = ImageDraw.Draw(pattern)
+    for i in range(-height, width, 46):
+        pd.line([(i, 0), (i + height, height)], fill=(78, 110, 176, 18), width=2)
+    im.alpha_composite(pattern)
+
+    # the title sits in its own dark plaque, like the header of the reference panel
+    band_h = header - 18
+    band = _vgrad((45, 55, 80), (30, 38, 55), width - 2 * margin, band_h)
+    band_mask = Image.new("L", (width - 2 * margin, band_h), 0)
+    ImageDraw.Draw(band_mask).rounded_rectangle((0, 0, width - 2 * margin - 1, band_h - 1), 14,
+                                                fill=255)
+    im.paste(band, (margin, 10), band_mask)
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((margin, 10, width - margin, 10 + band_h), 14, outline=(62, 76, 106, 255),
+                        width=2)
+
+    title = _font("/usr/share/fonts/droid/DroidSerif-BoldItalic.ttf", 46)
+    _text(d, (margin + 24, 26), "Buff/Debuff", title, (226, 233, 248, 255))
+
+    label = _font("/usr/share/fonts/droid/DroidSans-Bold.ttf", 30)
+    for row, (glyph, name) in enumerate(BUFF_PAIRS):
+        for col, (direction, verb) in enumerate((("up", "Increases"), ("down", "Reduces"))):
+            x = margin + col * (tile_w + gap)
+            y = header + row * (tile_h + gap)
+            box = (x, y, x + tile_w, y + tile_h)
+
+            tile = _vgrad((46, 56, 82), (35, 43, 62), tile_w, tile_h)
+            mask = Image.new("L", (tile_w, tile_h), 0)
+            ImageDraw.Draw(mask).rounded_rectangle((0, 0, tile_w - 1, tile_h - 1), 18, fill=255)
+            im.paste(tile, (x, y), mask)
+            d.rounded_rectangle(box, 18, outline=(64, 78, 108, 255), width=2)
+
+            icon = icons[f"{glyph}_{direction}"].resize((112, 112), Image.LANCZOS)
+            im.alpha_composite(icon, dest=(x + 18, y + (tile_h - 112) // 2))
+            _text(d, (x + 152, y + 50), f"{name} {verb}", label)
     im.save(path)
 
 
@@ -517,6 +596,8 @@ def main(argv=None):
                     help="where the st_<key>.png files go (default: %(default)s)")
     ap.add_argument("--sheet", type=Path, default=None,
                     help="also write a contact sheet of the whole set here")
+    ap.add_argument("--buff-sheet", type=Path, default=None,
+                    help="also write the buff/debuff panel, in the style of the reference sheet")
     args = ap.parse_args(argv)
     args.out.mkdir(parents=True, exist_ok=True)
     icons = {}
@@ -526,6 +607,9 @@ def main(argv=None):
     if args.sheet:
         args.sheet.parent.mkdir(parents=True, exist_ok=True)
         sheet(icons, args.sheet)
+    if args.buff_sheet:
+        args.buff_sheet.parent.mkdir(parents=True, exist_ok=True)
+        buff_sheet(icons, args.buff_sheet)
     print(f"drew {len(icons)} icons into {args.out}", file=sys.stderr)
     return 0
 

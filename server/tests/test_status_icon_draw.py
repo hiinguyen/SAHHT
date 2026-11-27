@@ -11,8 +11,8 @@ from tools import status_icon_draw, status_icons
 
 
 def stroke_color(im):
-    """Mean RGB of the brightest saturated pixels: the neon edge of the glyph."""
-    px = [p for p in im.convert("RGBA").getdata()
+    """Mean RGB of the brightest saturated pixels inside the plate: the neon rim of the glyph."""
+    px = [p for p in im.convert("RGBA").crop((24, 24, 104, 104)).getdata()
           if p[3] > 200 and max(p[:3]) > 140 and max(p[:3]) - min(p[:3]) > 60]
     px.sort(key=lambda p: max(p[:3]), reverse=True)
     take = px[:max(1, len(px) // 10)]
@@ -83,6 +83,18 @@ class StatusIconDrawTests(unittest.TestCase):
             self.assertGreater(max(r, g, b), 150, key)
             self.assertGreater(max(r, g, b) - min(r, g, b), 45, key)
 
+    def test_glyph_body_is_white_hot(self):
+        for key in ("heart_up", "heart_down", "armor_up", "star_up", "orb_up", "barrier"):
+            px = status_icon_draw.draw_icon(key).getpixel((64, 64))
+            self.assertGreater(min(px[:3]), 190, (key, px))
+
+    def test_plate_frame_takes_the_group_colour(self):
+        for key, low, high in (("heart_up", 0.25, 0.45), ("heart_down", 0.92, 1.01)):
+            px = status_icon_draw.draw_icon(key).getpixel((64, 6))
+            self.assertGreater(px[3], 200, (key, px))
+            h = hue(px[:3])
+            self.assertTrue(low <= h <= high, (key, px, h))
+
     def test_up_and_down_pairs_differ_in_colour(self):
         for name in ("sword", "heart", "star", "drop"):
             up = stroke_color(status_icon_draw.draw_icon(f"{name}_up"))
@@ -99,6 +111,16 @@ class StatusIconDrawTests(unittest.TestCase):
                 im = Image.open(path)
                 self.assertEqual(im.mode, "RGBA", key)
                 self.assertEqual(im.width, im.height, key)
+
+    def test_buff_sheet_writes_the_pair_panel(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            icons = {key: status_icon_draw.draw_icon(key) for key in status_icons.icon_keys()}
+            path = Path(tmp) / "buff.png"
+            status_icon_draw.buff_sheet(icons, path)
+            im = Image.open(path)
+            self.assertEqual(im.mode, "RGBA")
+            self.assertEqual(len(status_icon_draw.BUFF_PAIRS), 7)
+            self.assertGreater(im.width, 1000)
 
 
 if __name__ == "__main__":
