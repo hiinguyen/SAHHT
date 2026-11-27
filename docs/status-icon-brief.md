@@ -60,4 +60,9 @@ Protection: `barrier` (absorb shield or dome), `invincible` (golden aura), `immu
 Put the PNGs in `server/tools/status_icon_art/`.
 `python3 -m tools.status_icons` lists which keys are present and which are missing.
 A missing key shows nothing in battle, so a partial set is fine.
-Rebuild the APK with `tools.patch_apk` to include them.
+`python3 -m tools.status_icon_draw` regenerates the whole set procedurally into that
+folder (plus `--sheet PATH` for a contact sheet to eyeball); files with the same names
+still override it, so hand or AI drawn art can replace any icon one by one.
+Rebuild the APK with `tools.patch_apk` to include them, or replace the entries of an
+already built APK in place with `tools.patch_assets` (it refuses entries that are not
+already inside).
