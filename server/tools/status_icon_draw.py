@@ -6,9 +6,10 @@ Every icon follows `docs/status-icon-brief.md`, as a black rounded plate with a 
 neon frame, like the buff and debuff panel of a modern action RPG: a white-hot glyph body
 inside a saturated coloured rim, with a wide bloom in the group colour. The rim colour is
 the group (buff green, debuff red, control purple, damage over time orange, protection blue
-or gold). Everything is drawn at 512 px and downscaled to 128 px, so the PNGs are
-antialiased; the shapes are plain geometry, so the set is deterministic and can be
-regenerated any time.
+or gold). The stat glyphs are redrawn from the four reference buff/debuff panels; the
+statuses those panels do not show are drawn new in the same style. Everything is drawn at
+512 px and downscaled to 128 px, so the PNGs are antialiased; the shapes are plain
+geometry, so the set is deterministic and can be regenerated any time.
 """
 
 import argparse
@@ -29,7 +30,7 @@ U = 164                     # glyph unit: pixels per 1.0 of glyph coordinates
 O = 22                      # coloured rim drawn around every shape, px
 WHITE = (252, 253, 255, 255)
 TILE_MARGIN = 14            # gap between the tile and the canvas edge
-TILE_RADIUS = 92
+TILE_RADIUS = 76
 TILE_HI = (34, 41, 60)
 TILE_LO = (7, 9, 15)
 TILE_BORDER = 20            # coloured frame width, px at 512 (5 px at 128)
@@ -157,247 +158,331 @@ def spiral_pts(turns, r0, grow, mirror=1.0, phase=0.0, step=0.12):
     return pts
 
 
-# ---- the 13 stat glyphs --------------------------------------------------------------------------
+# ---- the glyph set: the reference icons, plus new ones for the missing statuses ------------------
+
+CJK_FONT = "/usr/share/fonts/noto-cjk/NotoSansCJK-Bold.ttc"
+
+
+def _circle(r, n=64, cx=0.0, cy=0.0, start=0.0, end=360.0):
+    pts = []
+    for i in range(n + 1):
+        a = math.radians(start + (end - start) * i / n)
+        pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+    return pts
+
+
+def _closed(pts):
+    return list(pts) + [pts[0]]
+
+
+def _tapered(pen, a, b, wa, wb, fill=WHITE):
+    """A polygon from `a` to `b`, half as wide as `wa`/`wb` at its ends."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    length = math.hypot(dx, dy)
+    nx, ny = -dy / length, dx / length
+    pen.poly([(a[0] + nx * wa, a[1] + ny * wa), (b[0] + nx * wb, b[1] + ny * wb),
+              (b[0] - nx * wb, b[1] - ny * wb), (a[0] - nx * wa, a[1] - ny * wa)], fill=fill)
+
+
+def _sparkle(pen, x, y, r):
+    pen.poly(_off(star_pts(4, r, r * 0.34), x, y))
+
+
+# ---- stat glyphs: the reference designs ---------------------------------------------------------
+
+def _heart(pen, pal):
+    """The HP badge: a heart inside a glowing ring, as in the reference."""
+    pen.dark_line(_closed(_circle(0.88, 72)), 0.12)
+    pen.poly(_off(heart_pts(0.62), 0, 0.07))
+
 
 def _sword(pen, pal):
-    pen.poly(
-        [(0, -0.94), (0.16, -0.52), (0.18, 0.30), (-0.18, 0.30), (-0.16, -0.52)],
-        [(-0.48, 0.30), (0.48, 0.30), (0.48, 0.48), (-0.48, 0.48)],
-        [(-0.11, 0.48), (0.11, 0.48), (0.11, 0.80), (-0.11, 0.80)],
-    )
-    pen.dot((0, 0.88), 0.12)
-    pen.dark_line([(0, -0.70), (0, 0.20)], 0.04)
+    """The ATK cleaver, at the reference angle: a solid blade with a white cutting edge."""
+    _tapered(pen, (-0.34, 0.30), (0.78, -0.74), 0.135, 0.05, fill=pen.dark)
+    pen.line([(-0.26, 0.38), (0.80, -0.70)], 0.035)
+    pen.dark_line([(-0.46, 0.17), (-0.22, 0.42)], 0.10)
+    pen.dark_line([(-0.34, 0.30), (-0.58, 0.53)], 0.12)
+    pen.dot((-0.63, 0.58), 0.07)
+    for y in (-0.12, -0.38):
+        pen.line([(-0.64, y), (-0.44, y)], 0.06)
 
 
-def _orb(pen, pal):
-    pen.dot((0, 0.0), 0.56)
-    pen.poly(_off(star_pts(4, 0.30, 0.09), 0, 0))
-    for sx, sy, s in ((-0.64, -0.58, 0.12), (0.60, -0.42, 0.09), (0.46, 0.60, 0.10)):
-        pen.poly(_off(star_pts(4, s, s * 0.42), sx, sy))
+def _skill(pen, pal):
+    """Magic attack: the 技 character of the reference Skill DMG icon."""
+    font = ImageFont.truetype(CJK_FONT, 320, index=0)
+    pen.d.text((CX, CX), "技", font=font, anchor="mm", fill=WHITE,
+               stroke_width=O, stroke_fill=(0, 0, 0, 255))
 
 
 def _armor(pen, pal):
-    pen.poly([(-0.62, -0.70), (0.62, -0.70), (0.62, -0.02), (0.0, 0.76), (-0.62, -0.02)])
-    # an inset bevel instead of a cross, so the shield stays a shield next to the health heart
-    pen.dark_line([(-0.44, -0.52), (0.44, -0.52), (0.44, -0.06), (0.0, 0.50),
-                   (-0.44, -0.06), (-0.44, -0.52)], 0.05)
+    pen.poly([(-0.60, -0.68), (0.60, -0.68), (0.60, -0.02), (0.0, 0.76), (-0.60, -0.02)])
+    pen.dark_line(_closed([(-0.44, -0.52), (0.44, -0.52), (0.44, -0.04), (0.0, 0.54),
+                           (-0.44, -0.04)]), 0.05)
+
+
+def _armor_down(pen, pal):
+    """The cracked shield of the reference Armor Break icon."""
+    pen.poly([(-0.60, -0.68), (0.12, -0.68), (0.34, -0.50), (0.18, -0.36), (0.50, -0.24),
+              (0.60, -0.02), (0.0, 0.76), (-0.60, -0.02)])
+    pen.dark_line([(-0.08, -0.60), (0.08, -0.22), (-0.06, 0.12), (0.08, 0.42)], 0.06)
+    pen.dark_line([(0.08, -0.22), (0.32, -0.10)], 0.05)
 
 
 def _speed(pen, pal):
-    """A high-top boot with speed lines, as in the reference buff panel."""
-    pen.poly([(-0.30, -0.70), (0.16, -0.70), (0.08, -0.18), (0.30, -0.04), (0.68, 0.06),
-              (0.84, 0.28), (0.82, 0.44), (0.62, 0.52), (0.02, 0.52), (-0.30, 0.30)])
-    pen.dark_line([(-0.24, -0.58), (0.12, -0.58)], 0.06)
-    pen.dark_line([(-0.04, 0.40), (0.70, 0.40)], 0.05)
-    for y in (-0.28, 0.20):
-        pen.line([(-1.00, y), (-0.70, y)], 0.10)
-
-
-def _heart(pen, pal):
-    pen.poly(heart_pts(1.05))
-
-
-def _star(pen, pal):
-    pen.poly(star_pts(5, 0.95, 0.42))
-
-
-def _dodge(pen, pal):
-    """A runner leaning forward, with two speed lines behind."""
-    pen.dot((0.06, -0.66), 0.14)
-    pen.line([(0.01, -0.49), (-0.08, 0.02)], 0.11)
-    pen.line([(-0.04, -0.38), (0.34, -0.27), (0.47, -0.50)], 0.10)
-    pen.line([(-0.01, -0.30), (-0.37, -0.12)], 0.10)
-    pen.line([(-0.08, 0.02), (0.28, 0.25), (0.34, 0.60)], 0.11)
-    pen.line([(-0.08, 0.02), (-0.28, 0.33), (-0.52, 0.38)], 0.11)
-    pen.line([(-0.88, -0.34), (-0.62, -0.34)], 0.09)
-    pen.line([(-0.88, 0.06), (-0.68, 0.06)], 0.08)
-
-
-def _drop(pen, pal):
-    pen.poly([(0, -0.92), (0.31, -0.30), (0.46, 0.10), (0.37, 0.44), (0, 0.63),
-              (-0.37, 0.44), (-0.46, 0.10), (-0.31, -0.30)])
+    """The SPD boot with three speed lines."""
+    pen.poly([(-0.30, -0.70), (0.12, -0.70), (0.06, -0.20), (0.26, -0.02), (0.64, 0.08),
+              (0.82, 0.28), (0.78, 0.46), (0.56, 0.54), (-0.02, 0.54), (-0.30, 0.34)])
+    pen.dark_line([(-0.24, -0.58), (0.08, -0.58)], 0.06)
+    pen.dark_line([(-0.02, 0.42), (0.66, 0.42)], 0.05)
+    for y in (-0.44, 0.0, 0.44):
+        pen.line([(-1.0, y), (-0.78, y)], 0.09)
 
 
 def _target(pen, pal):
-    pen.dot((0, 0), 0.54)
-    pen.dark_dot((0, 0), 0.35)
-    pen.dot((0, 0), 0.16)
-    for a in (0, 90, 180, 270):
+    pen.line(_closed(_circle(0.88, 72)), 0.05)
+    pen.line(_closed(_circle(0.62, 64)), 0.10)
+    pen.dot((0, 0), 0.13)
+    for a in (45, 135, 225, 315):
         rad = math.radians(a)
-        pen.line([(0.56 * math.cos(rad), 0.56 * math.sin(rad)),
-                 (0.92 * math.cos(rad), 0.92 * math.sin(rad))], 0.11)
+        pen.line([(0.30 * math.cos(rad), 0.30 * math.sin(rad)),
+                  (0.50 * math.cos(rad), 0.50 * math.sin(rad))], 0.08)
+
+
+def _dodge(pen, pal):
+    """The dodge runner of the reference, filled instead of outlined."""
+    pen.poly([(-0.06, -0.38), (0.22, -0.36), (0.18, 0.02), (-0.04, 0.08)])
+    pen.dot((0.30, -0.50), 0.16)
+    pen.line([(0.16, -0.24), (0.50, -0.10)], 0.17)
+    pen.line([(0.50, -0.10), (0.58, -0.34)], 0.15)
+    pen.line([(0.12, -0.18), (-0.26, -0.30)], 0.17)
+    pen.line([(0.02, 0.06), (0.34, 0.28)], 0.19)
+    pen.line([(0.34, 0.28), (0.42, 0.62)], 0.17)
+    pen.line([(0.02, 0.06), (-0.26, 0.28)], 0.19)
+    pen.line([(-0.26, 0.28), (-0.48, 0.44)], 0.15)
+    for y in (-0.40, 0.10):
+        pen.line([(-1.04, y), (-0.86, y)], 0.09)
+
+
+def _star(pen, pal):
+    pen.poly(star_pts(5, 0.88, 0.36))
+    pen.dark_line(_closed(star_pts(5, 0.48, 0.20)), 0.045)
+    _sparkle(pen, 0.64, -0.62, 0.16)
+
+
+def _drop_up(pen, pal):
+    """Damage taken reduced: the bar shield of the reference DMG Reduc. icon."""
+    pen.poly([(-0.58, -0.64), (0.58, -0.64), (0.58, 0.0), (0.0, 0.68), (-0.58, 0.0)])
+    pen.dark_line([(-0.26, 0.0), (0.26, 0.0)], 0.11)
+
+
+def _drop_down(pen, pal):
+    """Damage taken increased: the plus shield of the reference DMG Suffered icon."""
+    pen.poly([(-0.58, -0.64), (0.58, -0.64), (0.58, 0.0), (0.0, 0.68), (-0.58, 0.0)])
+    pen.dark_line([(-0.26, 0.0), (0.26, 0.0)], 0.11)
+    pen.dark_line([(0.0, -0.26), (0.0, 0.26)], 0.11)
 
 
 def _crit(pen, pal):
-    pen.poly(star_pts(4, 0.88, 0.22))
-    for sx, sy, s in ((-0.58, 0.50, 0.11), (0.58, -0.54, 0.14)):
-        pen.poly(_off(star_pts(4, s, s * 0.40), sx, sy))
+    pen.poly(star_pts(12, 0.90, 0.36, rot=-90))
+    pen.dot((0, 0), 0.09)
 
 
 def _elem(pen, pal):
-    pen.poly([(0, -0.95), (0.42, -0.32), (0.35, 0.34), (0, 0.64), (-0.35, 0.34), (-0.42, -0.32)])
-    pen.poly([(0, -0.05), (0.35, 0.34), (0, 0.64), (-0.35, 0.34)], fill=pal.hi + (255,))
-    pen.dark_line([(0, -0.82), (0, 0.52)], 0.045)
-    pen.dark_line([(-0.40, -0.28), (0, -0.06)], 0.04)
-    pen.dark_line([(0.40, -0.28), (0, -0.06)], 0.04)
+    pen.poly([(0, -0.92), (0.30, -0.28), (0.22, 0.44), (0, 0.78), (-0.22, 0.44), (-0.30, -0.28)])
+    pen.poly([(-0.46, -0.08), (-0.24, 0.16), (-0.34, 0.54), (-0.58, 0.34), (-0.62, 0.06)])
+    pen.poly([(0.44, -0.18), (0.64, 0.06), (0.56, 0.44), (0.36, 0.20), (0.34, -0.02)])
+    pen.dark_line([(-0.06, -0.46), (0.10, -0.10), (-0.04, 0.16), (0.10, 0.44)], 0.05)
 
 
 def _ward(pen, pal):
-    pen.poly([(-0.55, -0.68), (0.55, -0.68), (0.55, 0.02), (0, 0.72), (-0.55, 0.02)])
-    pen.poly(_off(star_pts(4, 0.27, 0.085), 0, -0.04), fill=pal.hi + (255,))
-    pen.dark_line([(0, -0.44), (0, -0.30)], 0.04)
+    pen.poly([(-0.58, -0.62), (0.58, -0.62), (0.50, 0.14), (0.0, 0.74), (-0.50, 0.14)])
+    pen.dark_line(_closed([(0, -0.44), (0.28, 0.0), (0, 0.44), (-0.28, 0.0)]), 0.05)
+    pen.dark_dot((0, 0), 0.09)
 
 
-def _plus(pen, pal):
-    pen.line([(-0.58, 0), (0.58, 0)], 0.36)
-    pen.line([(0, -0.58), (0, 0.58)], 0.36)
+def _leaf(pen, pal):
+    """Healing received increased: the leaf of the reference Recover HP icon."""
+    a, b = (-0.56, 0.56), (0.56, -0.56)
+    spine, pts = [], []
+    for i in range(21):
+        t = i / 20
+        bow = 0.18 * math.sin(math.pi * t) * 0.7071
+        spine.append((a[0] + (b[0] - a[0]) * t + bow, a[1] + (b[1] - a[1]) * t + bow))
+    for side in (1, -1):
+        rng = range(21) if side == 1 else range(20, -1, -1)
+        for i in rng:
+            t = i / 20
+            cx, cy = spine[i]
+            w = 0.34 * math.sin(math.pi * t) * side
+            pts.append((cx - w * 0.7071, cy + w * 0.7071))
+    pen.poly(pts)
+    pen.dark_line(spine, 0.03)
+    for x, y in ((-0.64, -0.34), (0.50, 0.34), (0.68, -0.03)):
+        pen.dot((x, y), 0.055)
 
 
-# ---- the 10 control glyphs -----------------------------------------------------------------------
+def _skull(pen, pal):
+    """Healing reduced: the reference Total Healing skull."""
+    cranium = [(0.50 * math.cos(math.radians(a)), -0.18 - 0.52 * math.sin(math.radians(a)))
+               for a in range(0, 181, 10)]
+    jaw = [(-0.30, 0.40), (-0.18, 0.50), (0, 0.54), (0.18, 0.50), (0.30, 0.40), (0.50, -0.18)]
+    pen.poly(cranium + jaw)
+    pen.dark_dot((-0.20, -0.16), 0.14)
+    pen.dark_dot((0.20, -0.16), 0.14)
+    pen.poly([(-0.07, 0.06), (0.07, 0.06), (0, 0.22)], fill=pen.dark)
+    pen.dark_line([(-0.28, 0.28), (0.28, 0.28)], 0.03)
+    for x in (-0.15, -0.05, 0.05, 0.15):
+        pen.dark_line([(x, 0.30), (x, 0.46)], 0.025)
+
+
+# ---- controls: new icons for the statuses the reference does not cover ---------------------------
 
 def _ctl_stun(pen, pal):
-    pen.line(spiral_pts(2.6, 0.09, 0.14), 0.12)
-    for sx, sy, s in ((-0.62, -0.46, 0.12), (0.50, 0.54, 0.14)):
-        pen.poly(_off(star_pts(4, s, s * 0.42), sx, sy))
+    pen.line(_closed(_circle(0.30, 40)), 0.08)
+    for x, y, r in ((-0.62, -0.42, 0.17), (0.56, -0.34, 0.14), (0.08, 0.62, 0.15)):
+        pen.poly(_off(star_pts(4, r, r * 0.38), x, y))
 
 
 def _ctl_freeze(pen, pal):
-    for i, a in enumerate(range(0, 360, 60)):
-        rad = math.radians(a)
-        dx, dy = math.cos(rad), math.sin(rad)
-        pen.line([(0.05 * dx, 0.05 * dy), (0.90 * dx, 0.90 * dy)], 0.10)
-        if i % 2 == 0:
-            for side in (1, -1):
-                ba = rad + side * math.radians(62)
-                bx, by = math.cos(ba), math.sin(ba)
-                pen.line([(0.52 * dx, 0.52 * dy), (0.52 * dx + 0.28 * bx, 0.52 * dy + 0.28 * by)], 0.08)
-    pen.dot((0, 0), 0.13)
+    pen.poly([(0, -0.92), (0.22, -0.30), (0.16, 0.38), (0, 0.66), (-0.16, 0.38), (-0.22, -0.30)])
+    pen.poly([(-0.48, -0.10), (-0.26, 0.10), (-0.34, 0.52), (-0.56, 0.32), (-0.60, 0.04)])
+    pen.poly([(0.46, -0.22), (0.66, 0.0), (0.58, 0.42), (0.38, 0.18), (0.34, -0.04)])
+    pen.dark_line([(-0.34, -0.40), (0.0, -0.14), (0.34, -0.40)], 0.04)
 
 
 def _ctl_petrify(pen, pal):
-    pen.poly([(-0.66, 0.30), (-0.50, -0.30), (-0.10, -0.62), (0.34, -0.55), (0.66, -0.06),
-              (0.59, 0.46), (0.15, 0.63), (-0.30, 0.59)])
-    pen.dark_line([(-0.32, -0.24), (-0.02, -0.06), (0.09, 0.30)], 0.045)
-    pen.dark_line([(0.30, -0.38), (0.09, -0.13)], 0.04)
+    pen.poly([(-0.58, -0.54), (-0.20, -0.78), (0.34, -0.70), (0.62, -0.26), (0.56, 0.34),
+              (0.18, 0.68), (-0.34, 0.60), (-0.64, 0.18)])
+    pen.dark_dot((-0.20, -0.22), 0.12)
+    pen.dark_dot((0.22, -0.22), 0.12)
+    pen.dark_line([(0, 0.02), (0, 0.26)], 0.05)
+    pen.dark_line([(-0.32, 0.34), (-0.10, 0.16), (0.12, 0.32)], 0.04)
 
 
 def _ctl_sleep(pen, pal):
-    pen.line([(-0.48, 0.68), (0.16, 0.68), (-0.48, 0.10), (0.16, 0.10)], 0.13)
-    pen.line([(0.26, -0.10), (0.62, -0.10), (0.26, -0.44), (0.62, -0.44)], 0.10)
+    # crescent moon
+    outer = [(0.62 * math.cos(math.radians(a)), 0.10 - 0.62 * math.sin(math.radians(a)))
+             for a in range(90, 271, 10)]
+    inner = [(0.10 + 0.46 * math.cos(math.radians(a)), 0.10 - 0.46 * math.sin(math.radians(a)))
+             for a in range(270, 89, -10)]
+    pen.poly(outer + inner)
+    pen.line([(0.04, -0.66), (0.42, -0.66), (0.04, -0.30), (0.42, -0.30)], 0.08)
 
 
 def _ctl_paralyze(pen, pal):
-    pen.poly([(0.32, -0.98), (-0.28, 0.02), (-0.02, 0.02), (-0.32, 0.98),
-              (0.32, -0.14), (0.05, -0.14)])
+    pen.poly([(0.28, -0.94), (-0.24, 0.0), (0.0, 0.0), (-0.28, 0.94), (0.28, -0.14),
+              (0.04, -0.14)])
+    for start, end in ((-160, -30), (20, 150)):
+        pen.line(_circle(0.82, 24, start=start, end=end), 0.05)
 
 
 def _ctl_root(pen, pal):
-    pen.line([(-0.36, 0.10), (-0.36, -0.20), (0.0, -0.50), (0.36, -0.20), (0.36, 0.10)], 0.15)
-    pen.roundrect((-0.54, 0.04, 0.54, 0.70), 0.14)
-    pen.dark_dot((0, 0.33), 0.12)
-    pen.dark_line([(0, 0.39), (0, 0.56)], 0.07)
+    pen.line(_closed(_circle(0.40, 48, cx=-0.20, cy=-0.10)), 0.10)
+    pen.line(_closed(_circle(0.40, 48, cx=0.20, cy=0.10)), 0.10)
 
 
 def _ctl_fear(pen, pal):
-    pen.poly([(-0.54, 0.12), (-0.54, -0.34), (-0.25, -0.70), (0.25, -0.70), (0.54, -0.34),
-              (0.54, 0.12), (0.38, 0.56), (0.19, 0.32), (0.0, 0.56), (-0.19, 0.32), (-0.38, 0.56)])
-    pen.dark_dot((-0.20, -0.30), 0.11)
-    pen.dark_dot((0.20, -0.30), 0.11)
-    pen.dark_dot((0, 0.02), 0.10)
+    pen.poly([(-0.70, 0.0), (-0.44, -0.44), (0.0, -0.56), (0.44, -0.44), (0.70, 0.0),
+              (0.44, 0.44), (0.0, 0.56), (-0.44, 0.44)])
+    pen.dark_dot((0, 0), 0.18)
+    for x in (-0.34, 0, 0.34):
+        pen.dark_line([(x, -0.62), (x, -0.84)], 0.05)
 
 
 def _ctl_silence(pen, pal):
-    pen.poly(
-        [(-0.76, -0.22), (-0.44, -0.22), (-0.44, 0.22), (-0.76, 0.22)],
-        [(-0.44, -0.22), (-0.02, -0.62), (-0.02, 0.62), (-0.44, 0.22)],
-    )
-    for r in (0.32, 0.48):
-        pts = [(-0.02 + r * math.cos(math.radians(a)), r * math.sin(math.radians(a)))
-               for a in range(-55, 56, 10)]
-        pen.line(pts, 0.08)
-    pen.line([(-0.82, 0.76), (0.64, -0.58)], 0.11)
+    pen.roundrect((-0.64, -0.44, 0.56, 0.34), 0.14)
+    pen.poly([(-0.30, 0.34), (-0.08, 0.34), (-0.30, 0.62), (-0.52, 0.62)])
+    pen.dark_line([(-0.44, 0.54), (0.44, -0.46)], 0.10)
 
 
 def _ctl_chaos(pen, pal):
-    for mirror in (1.0, -1.0):
-        pen.line(spiral_pts(1.6, 0.07, 0.15, mirror=mirror, phase=math.pi / 2), 0.10)
-    pen.dot((0, 0), 0.11)
+    for start, end, tip in ((15, 155, 155), (195, 335, 335)):
+        arc = _circle(0.62, 24, start=start, end=end)
+        pen.line(arc, 0.10)
+        ex, ey = arc[-1]
+        # an arrowhead pointing along the tangent
+        ang = math.radians(tip)
+        dx, dy = -math.sin(ang), math.cos(ang)
+        px, py = -dy, dx
+        pen.poly([(ex + dx * 0.20, ey + dy * 0.20),
+                  (ex - dx * 0.02 + px * 0.12, ey - dy * 0.02 + py * 0.12),
+                  (ex - dx * 0.02 - px * 0.12, ey - dy * 0.02 - py * 0.12)])
 
 
 def _ctl_charm(pen, pal):
-    pen.poly(heart_pts(0.76, off=(0.02, -0.02)))
-    pen.line([(-0.84, 0.84), (0.60, -0.44)], 0.06)
-    pen.poly([(0.64, -0.54), (0.69, -0.21), (0.38, -0.38)])
-    pen.line([(-0.84, 0.84), (-0.64, 0.70)], 0.055)
-    pen.line([(-0.84, 0.84), (-0.70, 0.64)], 0.055)
-    for sx, sy, s in ((0.52, 0.48, 0.10), (-0.48, -0.52, 0.12)):
-        pen.poly(_off(star_pts(4, s, s * 0.42), sx, sy))
+    pen.poly(_off(heart_pts(0.50), 0, 0.04))
+    pen.dark_line(spiral_pts(1.7, 0.05, 0.075, phase=0.0), 0.035)
+    _sparkle(pen, 0.62, -0.52, 0.12)
+    _sparkle(pen, -0.58, -0.44, 0.09)
 
 
-# ---- the 3 damage-over-time glyphs ----------------------------------------------------------------
+# ---- damage over time: new icons ----------------------------------------------------------------
 
 def _dot_burn(pen, pal):
-    pen.poly([(0, -0.98), (0.21, -0.52), (0.52, -0.15), (0.48, 0.33), (0.21, 0.60), (0, 0.64),
-              (-0.21, 0.60), (-0.48, 0.33), (-0.52, -0.15), (-0.21, -0.52)])
-    pen.poly([(0, -0.50), (0.15, -0.15), (0.31, 0.12), (0.27, 0.42), (0, 0.52),
-              (-0.27, 0.42), (-0.31, 0.12), (-0.15, -0.15)], fill=pal.hi + (255,))
+    pen.poly([(0, -0.94), (0.28, -0.50), (0.48, -0.08), (0.44, 0.36), (0.16, 0.60),
+              (0, 0.64), (-0.16, 0.60), (-0.44, 0.36), (-0.48, -0.08), (-0.28, -0.50)])
+    pen.line([(0, 0.46), (-0.18, 0.20), (-0.04, -0.02), (0.16, -0.20)], 0.06)
+    pen.dot((0.38, -0.52), 0.07)
+    pen.dot((-0.34, -0.60), 0.05)
 
 
 def _dot_bleed(pen, pal):
-    pen.poly([(0, -0.95), (0.29, -0.36), (0.44, 0.05), (0.35, 0.42), (0, 0.58),
-              (-0.35, 0.42), (-0.44, 0.05), (-0.29, -0.36)])
-    pen.dot((0.54, 0.40), 0.10)
-    pen.dot((-0.50, 0.52), 0.08)
-    pen.dot((0.42, -0.60), 0.07)
+    pen.poly([(0, -0.88), (0.30, -0.28), (0.44, 0.10), (0.36, 0.44), (0, 0.62),
+              (-0.36, 0.44), (-0.44, 0.10), (-0.30, -0.28)])
+    pen.poly([(0.54, 0.16), (0.66, 0.36), (0.62, 0.54), (0.48, 0.50), (0.44, 0.34)])
+    pen.poly([(-0.50, 0.34), (-0.60, 0.48), (-0.56, 0.60), (-0.44, 0.56), (-0.40, 0.44)])
 
 
 def _dot_poison(pen, pal):
-    pen.dot((0, -0.19), 0.52)
-    pen.roundrect((-0.31, 0.23, 0.31, 0.61), 0.13)
-    pen.dark_dot((-0.21, -0.25), 0.12)
-    pen.dark_dot((0.21, -0.25), 0.12)
-    pen.poly([(0, 0.0), (0.09, 0.17), (-0.09, 0.17)], fill=pen.dark)
-    pen.dark_line([(-0.12, 0.32), (-0.12, 0.53)], 0.04)
-    pen.dark_line([(0.12, 0.32), (0.12, 0.53)], 0.04)
+    pen.dot((0, 0.06), 0.48)
+    pen.roundrect((-0.20, -0.70, 0.20, -0.26), 0.06)
+    pen.dark_line([(-0.34, 0.10), (0.34, 0.10)], 0.035)
+    pen.dark_dot((-0.18, 0.28), 0.08)
+    pen.dark_dot((0.14, 0.34), 0.06)
+    pen.dark_dot((0.02, 0.50), 0.05)
+    pen.dark_dot((0, -0.44), 0.05)
 
 
-# ---- the 3 protection glyphs ----------------------------------------------------------------------
+# ---- protection: the reference Shield and Ctrl Immunity icons, plus a new aura -------------------
 
 def _barrier(pen, pal):
-    pts = [(-0.64, 0.28), (-0.64, -0.04)]
-    t = math.pi
-    while t >= 0:
-        pts.append((0.64 * math.cos(t), -0.04 - 0.62 * math.sin(t)))
-        t -= math.pi / 16
-    pts += [(0.64, -0.04), (0.64, 0.28)]
-    pen.poly(pts)
-    pen.roundrect((-0.80, 0.28, 0.80, 0.42), 0.07)
-    # an inner rim arc gives the dome a pane of glass
-    arc = [(0.44 * math.cos(t), -0.04 - 0.40 * math.sin(t))
-           for t in [math.radians(a) for a in range(22, 159, 8)]]
-    pen.dark_line(arc, 0.035)
-    pen.poly(_off(star_pts(4, 0.11, 0.05), 0.48, -0.46))
+    pen.line(_closed(_circle(0.84, 64)), 0.07)
+    pen.dot((0, -0.36), 0.14)
+    pen.line([(0, -0.10), (-0.30, 0.04)], 0.11)
+    pen.line([(0, -0.10), (0.30, 0.04)], 0.11)
+    pen.line([(0, 0.22), (-0.20, 0.50)], 0.11)
+    pen.line([(0, 0.22), (0.20, 0.50)], 0.11)
+    pen.line([(0, -0.22), (0, 0.22)], 0.16)
 
 
 def _invincible(pen, pal):
-    for i in range(8):
-        a = math.radians(45 * i - 90)
-        r2 = 0.90 if i % 2 == 0 else 0.62
-        pen.line([(0.36 * math.cos(a), 0.36 * math.sin(a)),
-                 (r2 * math.cos(a), r2 * math.sin(a))], 0.10)
-    pen.dot((0, 0), 0.27)
-    pen.dark_dot((0, 0), 0.14)
+    pen.poly(star_pts(5, 0.52, 0.22))
+    pen.line(_closed(_circle(0.72, 48)), 0.05)
+    for a in range(0, 360, 45):
+        rad = math.radians(a)
+        pen.line([(0.78 * math.cos(rad), 0.78 * math.sin(rad)),
+                  (0.96 * math.cos(rad), 0.96 * math.sin(rad))], 0.06)
 
 
 def _immune(pen, pal):
-    pen.poly([(-0.55, -0.62), (0.55, -0.62), (0.55, -0.04), (0, 0.66), (-0.55, -0.04)])
-    pen.dark_line([(-0.25, -0.10), (-0.04, 0.15), (0.31, -0.32)], 0.11)
+    pen.dot((0, -0.30), 0.12)
+    pen.line([(0, -0.16), (0, 0.28)], 0.15)
+    pen.poly([(-0.10, -0.26), (-0.54, -0.06), (-0.70, 0.26), (-0.42, 0.30), (-0.34, 0.10),
+              (-0.10, 0.10)])
+    pen.poly([(0.10, -0.26), (0.54, -0.06), (0.70, 0.26), (0.42, 0.30), (0.34, 0.10),
+              (0.10, 0.10)])
+    pen.line([(-0.14, 0.28), (-0.10, 0.56)], 0.08)
+    pen.line([(0.14, 0.28), (0.10, 0.56)], 0.08)
+    pen.line(_closed(_circle(0.20, 32, cy=-0.62)), 0.05)
 
 
 GLYPHS = {
-    "sword": _sword, "orb": _orb, "armor": _armor, "speed": _speed, "heart": _heart,
-    "star": _star, "dodge": _dodge, "drop": _drop, "target": _target, "crit": _crit,
-    "elem": _elem, "ward": _ward, "plus": _plus,
+    "heart": _heart, "sword": _sword, "orb": _skill, "armor": _armor,
+    "armor_up": _armor, "armor_down": _armor_down,
+    "speed": _speed, "star": _star, "dodge": _dodge,
+    "drop": _drop_up, "drop_up": _drop_up, "drop_down": _drop_down,
+    "target": _target, "crit": _crit, "elem": _elem, "ward": _ward,
+    "plus": _leaf, "plus_up": _leaf, "plus_down": _skull,
     "ctl_stun": _ctl_stun, "ctl_freeze": _ctl_freeze, "ctl_petrify": _ctl_petrify,
     "ctl_sleep": _ctl_sleep, "ctl_paralyze": _ctl_paralyze, "ctl_root": _ctl_root,
     "ctl_fear": _ctl_fear, "ctl_silence": _ctl_silence, "ctl_chaos": _ctl_chaos,
@@ -414,7 +499,6 @@ def glyph_for(key):
     if direction in ("up", "down") and name in GLYPHS:
         return GLYPHS[name]
     raise KeyError(key)
-
 
 # ---- tile, neon glyph, icon ----------------------------------------------------------------------
 

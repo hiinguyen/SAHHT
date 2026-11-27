@@ -8,7 +8,8 @@ Prompt and spec for the AI that draws the buff and debuff icons shown above a he
 The game is a mobile anime-style hero collector, and the reference look is the Buff/Debuff panel of a modern
 action RPG: a near-black rounded plate inside a glowing coloured frame, with a white-hot filled glyph and a
 saturated rim in the group colour. The icons are shown at 18 px on screen, so each one must read at a glance:
-one bold central symbol, thick rim, no fine detail, no text.
+one bold central symbol, thick rim, no fine detail, no text. The glyph designs come from the four reference
+buff/debuff panels; the statuses those panels do not show are drawn new in the same style.
 
 ## Format
 
@@ -61,6 +62,20 @@ Controls (purple): `ctl_stun` (dizzy), `ctl_freeze` (ice), `ctl_petrify` (stone)
 Damage over time (orange): `dot_burn` (flame), `dot_bleed` (blood drop), `dot_poison` (poison bubbles or skull).
 
 Protection: `barrier` (absorb shield or dome), `invincible` (golden aura), `immune` (control immunity, check mark on a shield).
+
+## Design sources
+
+The stat glyphs are redrawn from the four reference panels (the 2018 buff/debuff list): the HP heart inside a
+ring, the ATK cleaver, the DEF shield, the SPD boot, the Hit reticle, the Dodge runner and the Crit burst for
+`heart`, `sword`, `armor_up`, `speed`, `target`, `dodge` and `crit`; the Armor Break cracked shield for
+`armor_down`; the DMG Reduc./DMG Suffered bar and plus shields for `drop_up`/`drop_down`; the Ctrl Immunity
+winged figure for `immune`; the Shield figure for `barrier`; the Recover HP leaf for `plus_up`; the Total
+Healing skull for `plus_down`; the Bleed drops for `dot_bleed`; and the 技 character for `orb` (magic attack).
+
+The reference lists effects this game does not have - Block, Block Effect, Crit Res, Crit DMG, DMG Dealt,
+Energy Received, Focus Fire and Lethal - so they are not part of the 42-key set. The controls, burn, poison,
+invincible, and the stat glyphs the panels do not show (`star`, `elem`, `ward`) are drawn new in the same
+white-core/neon-rim style.
 
 ## Where the files go
 
