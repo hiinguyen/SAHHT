@@ -42,7 +42,8 @@ CLIENT_FIXES = {
     # the hero's `dengchang` section ends (`animEnd`) and when the `buff_huisu` effect ends. The effect
     # always runs at normal speed while the hero follows `action_rythm`, so on fast or x2 playback the
     # extra unlock lands in a later frame, which starts early and overlaps the one still playing.
-    # The frame now unlocks exactly once, whichever of the two ends first.
+    # The frame now unlocks exactly once. The `buff_huisu` (time reversal) effect is no longer drawn,
+    # so only the end of the hero's own `dengchang` section unlocks it.
     "assets/lua/game_ui/game_battle_scene.lua": [
         ('            local tempAnim = game_util:createEffectAnimCallBack("buff_huisu",1.0,false,function ()\n'
          '                self:setCanGo(true,"reenter");\n'
@@ -55,7 +56,7 @@ CLIENT_FIXES = {
          '                end\n'
          '            end\n'
          '            self.m_shhhtReenterUnlock = shhhtUnlock\n'
-         '            local tempAnim = game_util:createEffectAnimCallBack("buff_huisu",1.0,false,shhhtUnlock);\n'),
+         '            local tempAnim = nil -- SAHHT: no time-reversal effect (buff_huisu); the hero\'s own dengchang end unlocks\n'),
         ('            else\n'
          '                self:setCanGo(true,"dengchang anim")\n',
          '            else\n'

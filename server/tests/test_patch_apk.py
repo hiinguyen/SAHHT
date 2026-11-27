@@ -113,7 +113,7 @@ BATTLE_LUA = (
 class ReenterUnlockTests(unittest.TestCase):
     def test_a_revive_frame_unlocks_playback_once(self):
         out = patch_apk.apply_client_fixes(BATTLE_ENTRY, BATTLE_LUA)
-        self.assertIn('"buff_huisu",1.0,false,shhhtUnlock)', out)
+        self.assertNotIn("createEffectAnimCallBack", out)
         self.assertEqual(out.count('self:setCanGo(true,"reenter")'), 1)
         self.assertIn("self.m_shhhtReenterUnlock()", out)
 
