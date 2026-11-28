@@ -54,16 +54,16 @@ CHARACTER: the chibi armored hero of the attached images, exactly his design: pe
 
 SKILL 3, part 1 of 2, the ultimate: he flies up and opens his shoulder pods to call a missile rain.
 
-FORMAT: one image, a grid of 4 columns by 2 rows, exactly 8 poses, in time order row by row, left to right. Every pose is full body, faces right, same three-quarter view from slightly above, same scale, fully inside its own cell, never touching the cell edges or its neighbors. Consecutive poses are small steps of ONE continuous motion (body, head and arms change a little each step, never a jump), so they can be played as in-betweens. Flat light grey #C8C8C8 background only. No ground, no cast shadow, no flames, no motion lines, no text, no frame lines, no watermark, keep the bottom right corner empty. Clean 2D game illustration, cel shading, strong highlights.
+FORMAT: one image, a grid of 4 columns by 2 rows, exactly 8 poses, in time order row by row, left to right. Every pose is full body, faces right, same three-quarter view from slightly above, same scale, fully inside its own cell, never touching the cell edges or its neighbors. Consecutive poses are small steps of ONE continuous motion (body, head and arms change a little each step, never a jump), so they can be played as in-betweens. Flat light grey #C8C8C8 background only. Draw ONLY the armored body, no effects at all: no flames, beams, shields, sparks, glow outside the armor, motion lines. No ground, no shadow, no text, no frame lines, no watermark, keep the bottom right corner empty. Clean 2D game illustration, cel shading, strong highlights.
 
-1. CROUCH: deep crouch, fists at his sides, knees bent, cyan thrust glow under the boots.
+1. CROUCH: deep crouch, fists at his sides, knees bent.
 2. COIL: lowest squash, head low, shoulders hunched, ready to spring.
 3. LAUNCH: leaving the ground, knees still slightly bent, arms trailing down.
 4. RISE: stretched long and vertical, legs together, arms along the body, head up.
 5. SLOW: near the top, still vertical, arms starting to lift.
 6. OPEN: floating, arms opening to the sides, shoulder pods unlatching.
 7. SPREAD: arms wide, palms out, chest gem glowing bright, both shoulder pods fully open showing the missiles.
-8. CHARGE: same, head tilted back to look at the sky, glow at maximum, small cyan sparks around the armor.
+8. CHARGE: same, head tilted back to look at the sky, armor lights at their brightest.
 ```
 
 Skill 3 part 2:
@@ -73,11 +73,11 @@ CHARACTER: the chibi armored hero of the attached images, exactly his design: pe
 
 SKILL 3, part 2 of 2: he commands the missile rain, then settles. Continue the motion of the first sheet (attached).
 
-FORMAT: one image, a grid of 4 columns by 2 rows, exactly 8 poses, in time order row by row, left to right. Every pose is full body, faces right, same three-quarter view from slightly above, same scale, fully inside its own cell, never touching the cell edges or its neighbors. Consecutive poses are small steps of ONE continuous motion (body, head and arms change a little each step, never a jump), so they can be played as in-betweens. Flat light grey #C8C8C8 background only. No ground, no cast shadow, no flames, no motion lines, no text, no frame lines, no watermark, keep the bottom right corner empty. Clean 2D game illustration, cel shading, strong highlights.
+FORMAT: one image, a grid of 4 columns by 2 rows, exactly 8 poses, in time order row by row, left to right. Every pose is full body, faces right, same three-quarter view from slightly above, same scale, fully inside its own cell, never touching the cell edges or its neighbors. Consecutive poses are small steps of ONE continuous motion (body, head and arms change a little each step, never a jump), so they can be played as in-betweens. Flat light grey #C8C8C8 background only. Draw ONLY the armored body, no effects at all: no flames, beams, shields, sparks, glow outside the armor, motion lines. No ground, no shadow, no text, no frame lines, no watermark, keep the bottom right corner empty. Clean 2D game illustration, cel shading, strong highlights.
 
 1. AIM: right arm rising to point at the upper left sky, left arm forward, pods open, leaning slightly back.
-2. FIRE: both arms thrown up and back, torso arching in recoil, smoke puffing from the pods.
-3. RECOIL: arched back, head up, arms high, pods open and smoking.
+2. FIRE: both arms thrown up and back, torso arching in recoil, pods wide open.
+3. RECOIL: arched back, head up, arms high, pods open.
 4. COMMAND: right arm raised high pointing at the sky, left fist at his hip, chest gem pulsing.
 5. HOLD: floating calm and confident, arms slightly out, pods still open.
 6. CLOSE: arms coming down, pods closing, head level.
@@ -92,15 +92,15 @@ CHARACTER: the chibi armored hero of the attached images, exactly his design: pe
 
 SKILL 1, part 1 of 2: he dashes and charges a repulsor blast in his palm.
 
-FORMAT: one image, a grid of 4 columns by 2 rows, exactly 8 poses, in time order row by row, left to right. Every pose is full body, faces right, same three-quarter view from slightly above, same scale, fully inside its own cell, never touching the cell edges or its neighbors. Consecutive poses are small steps of ONE continuous motion (body, head and arms change a little each step, never a jump), so they can be played as in-betweens. Flat light grey #C8C8C8 background only. No ground, no cast shadow, no flames, no motion lines, no text, no frame lines, no watermark, keep the bottom right corner empty. Clean 2D game illustration, cel shading, strong highlights.
+FORMAT: one image, a grid of 4 columns by 2 rows, exactly 8 poses, in time order row by row, left to right. Every pose is full body, faces right, same three-quarter view from slightly above, same scale, fully inside its own cell, never touching the cell edges or its neighbors. Consecutive poses are small steps of ONE continuous motion (body, head and arms change a little each step, never a jump), so they can be played as in-betweens. Flat light grey #C8C8C8 background only. Draw ONLY the armored body, no effects at all: no flames, beams, shields, sparks, glow outside the armor, motion lines. No ground, no shadow, no text, no frame lines, no watermark, keep the bottom right corner empty. Clean 2D game illustration, cel shading, strong highlights.
 
 1. READY: light combat stance, knees bent, right palm opening forward.
-2. DASH_A: leaning far forward in a fast dash, legs trailing, cyan thrust under the boots.
+2. DASH_A: leaning far forward in a fast dash, legs trailing.
 3. DASH_B: dash at full stretch, body almost horizontal, arms back.
 4. BRAKE: slowing, torso straightening, right arm drawing back.
-5. CHARGE_A: planted, right palm raised in front of him, small cyan glow in the palm, left arm balancing.
-6. CHARGE_B: right palm bigger glow, torso twisting back.
-7. CHARGE_C: palm glowing bright, left hand bracing the right wrist.
+5. CHARGE_A: planted, right palm raised in front of him, left arm balancing.
+6. CHARGE_B: torso twisting back, palm still raised.
+7. CHARGE_C: left hand bracing the right wrist.
 8. AIM: both arms straight forward, palm toward the target, eyes locked.
 ```
 
@@ -111,14 +111,14 @@ CHARACTER: the chibi armored hero of the attached images, exactly his design: pe
 
 SKILL 1, part 2 of 2: he fires a sustained repulsor beam and recovers. Continue the motion of the first sheet (attached).
 
-FORMAT: one image, a grid of 4 columns by 2 rows, exactly 8 poses, in time order row by row, left to right. Every pose is full body, faces right, same three-quarter view from slightly above, same scale, fully inside its own cell, never touching the cell edges or its neighbors. Consecutive poses are small steps of ONE continuous motion (body, head and arms change a little each step, never a jump), so they can be played as in-betweens. Flat light grey #C8C8C8 background only. No ground, no cast shadow, no flames, no motion lines, no text, no frame lines, no watermark, keep the bottom right corner empty. Clean 2D game illustration, cel shading, strong highlights.
+FORMAT: one image, a grid of 4 columns by 2 rows, exactly 8 poses, in time order row by row, left to right. Every pose is full body, faces right, same three-quarter view from slightly above, same scale, fully inside its own cell, never touching the cell edges or its neighbors. Consecutive poses are small steps of ONE continuous motion (body, head and arms change a little each step, never a jump), so they can be played as in-betweens. Flat light grey #C8C8C8 background only. Draw ONLY the armored body, no effects at all: no flames, beams, shields, sparks, glow outside the armor, motion lines. No ground, no shadow, no text, no frame lines, no watermark, keep the bottom right corner empty. Clean 2D game illustration, cel shading, strong highlights.
 
 1. FIRE_A: both arms straight forward, body pushed back by recoil, feet sliding.
 2. FIRE_B: same, torso leaning back, strong recoil.
 3. FIRE_C: same, braced low, arms straight.
 4. FIRE_D: same, small shake, head down in effort.
 5. FIRE_E: the last pulse, arms thrown forward, body stretched.
-6. RECOVER_A: arms dropping, hands smoking, torso straightening.
+6. RECOVER_A: arms dropping, torso straightening.
 7. RECOVER_B: shaking out one hand, standing up.
 8. RETURN: back to a neutral stance.
 ```
@@ -130,14 +130,14 @@ CHARACTER: the chibi armored hero of the attached images, exactly his design: pe
 
 SKILL 2, armor reaction, a counter: the armor flashes when hit and he answers with a chest beam.
 
-FORMAT: one image, a grid of 4 columns by 2 rows, exactly 8 poses, in time order row by row, left to right. Every pose is full body, faces right, same three-quarter view from slightly above, same scale, fully inside its own cell, never touching the cell edges or its neighbors. Consecutive poses are small steps of ONE continuous motion (body, head and arms change a little each step, never a jump), so they can be played as in-betweens. Flat light grey #C8C8C8 background only. No ground, no cast shadow, no flames, no motion lines, no text, no frame lines, no watermark, keep the bottom right corner empty. Clean 2D game illustration, cel shading, strong highlights.
+FORMAT: one image, a grid of 4 columns by 2 rows, exactly 8 poses, in time order row by row, left to right. Every pose is full body, faces right, same three-quarter view from slightly above, same scale, fully inside its own cell, never touching the cell edges or its neighbors. Consecutive poses are small steps of ONE continuous motion (body, head and arms change a little each step, never a jump), so they can be played as in-betweens. Flat light grey #C8C8C8 background only. Draw ONLY the armored body, no effects at all: no flames, beams, shields, sparks, glow outside the armor, motion lines. No ground, no shadow, no text, no frame lines, no watermark, keep the bottom right corner empty. Clean 2D game illustration, cel shading, strong highlights.
 
-1. BRACE: arms crossed in front of the face, armor plates flashing, knees bent.
-2. FLARE: arms out, cyan armor shield flare around him, head up.
+1. BRACE: arms crossed in front of the face, knees bent.
+2. FLARE: arms flung out wide, armor plates flaring open, head up.
 3. TURN: bracing, torso turning toward the attacker, chest gem starting to glow.
 4. CHARGE: standing tall, arms down and back, chest gem glowing very bright.
-5. FIRE_A: chest thrust forward, head back, arms spread, chest gem blazing.
-6. FIRE_B: same, strong recoil, feet sliding back.
+5. FIRE_A: chest thrust forward, head back, arms spread wide, chest gem bright.
+6. FIRE_B: same, leaning back in recoil, feet apart.
 7. EASE: gem dimming, arms coming forward, torso settling.
 8. RETURN: back to a neutral stance.
 ```
@@ -149,7 +149,7 @@ Same size. The effects are keyed from the black, so no background removal is nee
 Missiles and launch puffs (skill 3):
 
 ```
-Sheet for a missile rain. TOP ROW, two images side by side: a slim cruise missile seen from the side pointing to the RIGHT, white body with a royal blue band and small dark fins, an orange-red nose cone, a long bright orange-white exhaust flame and grey smoke trail streaming to the LEFT behind it. Straight horizontal. The second one is smaller and has a shorter trail. BOTTOM ROW, four images in time order: a launch puff from a shoulder missile pod: (1) a bright white-orange muzzle flash, (2) flash fading with a puff of grey smoke, (3) a billowing grey smoke cloud, (4) a thin drifting smoke wisp.
+Sheet for a missile rain. TOP ROW, two images side by side: a slim cruise missile seen from the side pointing to the RIGHT, white body with a royal blue band and small dark fins, an orange-red nose cone, a long bright orange-white exhaust flame and grey smoke trail streaming to the LEFT behind it. Straight horizontal. The second one is smaller and has a shorter trail. BOTTOM ROW, four images in time order: a launch puff (ONLY the effect, NO weapon, NO launcher, NO tube, nothing mechanical): (1) a bright white-orange muzzle flash, (2) the flash fading with a puff of grey smoke, (3) a billowing grey smoke cloud, (4) a thin drifting smoke wisp.
 
 Pure black #000000 background (the effect is keyed from the black), nothing else, no text, no grid lines, no frame lines, no watermark. Painterly 2D game effects with bright hot cores, readable at small size on a phone. Every cell fully inside its area, not touching the edges.
 ```
@@ -198,5 +198,6 @@ Pure black #000000 background (the effect is keyed from the black), nothing else
 
 - Generate each sheet 2 to 3 times and keep the best. Poses must look like the same character as `design_ref.png`.
 - If the AI draws 6 or 9 poses, ask again: "exactly 8 poses, 4 columns by 2 rows".
+- If a pose sheet shows beams, shields, sparks or flames, ask again: "draw only the armored body, no effects at all". Effects are separate sheets.
 - If the AI draws the black background grey, ask again for pure black `#000000`.
 - Poses are cut out of the grey and effects keyed from the black, like `tools/ironman_skill_kit.py` does; it must be extended from 6 poses on a 3 x 2 grid to 8 on a 4 x 2 grid and to two sheets per skill.
