@@ -178,10 +178,11 @@ SMALL_BOOM = (1, 1, 1, 1, 2, 2, 2, 2)
 BIG_BOOM = (1, 1, 1, 2, 2, 2, 2, 2)
 CHUNKS = ((-9, 30), (4, 38), (12, 26))            # (sideways speed, upward speed) of the debris
 
-# fly up, spread the arms and hold them while the rain falls (poses 7 and 8 take turns), then settle.
-# Poses 9-12 of the sheet (pointing at the sky, firing) are not used.
-POSES_S3 = [(1, 0), (2, 4), (3, 8), (4, 11), (5, 15), (6, 19), (7, 23), (8, 27), (7, 33), (8, 38), (7, 43),
-            (8, 47), (13, 52), (14, 56), (15, 59), (16, 62)]
+# fly up, spread the arms and hold pose 8 still while the rain falls, then settle. Nothing repeats:
+# alternating two near-identical poses read as the hero nodding. Poses 9-12 of the sheet (pointing at
+# the sky, firing) are not used.
+POSES_S3 = [(1, 0), (2, 4), (3, 8), (4, 11), (5, 15), (6, 19), (7, 23), (8, 27), (13, 52), (14, 56), (15, 59),
+            (16, 62)]
 LIFT_S3 = ramp([(0, 0), (8, 0), (11, -60), (15, -170), (20, -190), (52, -190), (64, 0)])
 DIM_S3 = ramp([(0, 0), (22, 0), (40, 120), (58, 120), (64, 0)])
 SHAKE_S3 = (44, 47, 50, 53, 56, 59, 62)
@@ -252,17 +253,12 @@ def _sky_dim(scene):
             scene.draw(frame, DIM_DEPTH, Z_DIM, "dim", scene.x + 300, scene.ground - 220, 34.0, 0.0, value, sy=22.0)
 
 
-def _bob(frame):
-    """A small float up and down while the hero hangs in the air."""
-    return 4.0 * math.sin(frame * 0.45) if 20 <= frame <= 52 else 0.0
-
-
 def _gongji4(scene):
     lift = LIFT_S3
     scene.idle()
     scene.shadow(lift)
     scene.flame(lift)
-    scene.poses("s3", POSES_S3, lambda frame: (0.0, lift(frame) + _bob(frame)))
+    scene.poses("s3", POSES_S3, lambda frame: (0.0, lift(frame)))
     _sky_dim(scene)
     _charge_glow(scene)
     pools = _missile_pools()

@@ -100,6 +100,10 @@ class IronManSkillTests(unittest.TestCase):
         self.assertFalse(used & {9, 10, 11, 12}, "no pointing at the sky, no firing pose")
         self.assertFalse(hasattr(skills, "_launch"), "no missile leaves the hero's body")
 
+    def test_no_pose_comes_back_while_the_hero_hovers(self):
+        numbers = [number for number, _start in skills.POSES_S3]
+        self.assertEqual(len(numbers), len(set(numbers)), "a repeated pose reads as nodding")
+
     def test_every_missile_lands_inside_the_section(self):
         self.assertTrue(all(land < SECTION_LENGTH["gongji4"] for land, *_ in skills.RAIN))
 
