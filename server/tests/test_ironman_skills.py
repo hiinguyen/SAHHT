@@ -95,6 +95,11 @@ class IronManSkillTests(unittest.TestCase):
         heavy = [land for land, _x, _y, big in skills.RAIN if big]
         self.assertEqual([land + 2 for land in heavy], [50, 53, 56])
 
+    def test_the_ultimate_only_flies_up_spreads_the_arms_and_lets_missiles_fall(self):
+        used = {number for number, _start in skills.POSES_S3}
+        self.assertFalse(used & {9, 10, 11, 12}, "no pointing at the sky, no firing pose")
+        self.assertFalse(hasattr(skills, "_launch"), "no missile leaves the hero's body")
+
     def test_every_missile_lands_inside_the_section(self):
         self.assertTrue(all(land < SECTION_LENGTH["gongji4"] for land, *_ in skills.RAIN))
 

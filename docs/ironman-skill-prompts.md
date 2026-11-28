@@ -10,7 +10,7 @@ Every prompt is under 2000 characters, the limit of the local flow-image-api wra
 |---|---|---|---|---|---|
 | 1 | Repulsor Xung Kich | `gongji2` | 64 frames | damage ticks about every 4 frames from frame 32 to 55 | dash, charge a palm blast, sustained repulsor beam |
 | 2 | Giap Nano Phan Ung (counter) | `gongji3` | 31 frames | hit sounds at 18-24 | armor flare, answer with a chest beam |
-| 3 | Mua Ten Lua Tam Nhiet (ultimate) | `gongji4` | 65 frames | `bao` at 50, 53, 56 and `shock_screen` at 50, 53 | fly up, open the pods, call a missile rain from the sky at 45 degrees |
+| 3 | Mua Ten Lua Tam Nhiet (ultimate) | `gongji4` | 65 frames | `bao` at 50, 53, 56 and `shock_screen` at 50, 53 | fly up, spread the arms and hold, missiles fall from the sky at 45 degrees |
 
 Every section keeps its old length and anchors, so the Lua scripts and the battle engine need no change.
 The game plays at 24 frames per second.
@@ -29,10 +29,11 @@ Every effect is a strip of 8 frames, not one still.
 |---|---|---|
 | 0-9 | 1-2 crouch, coil | thrust glow under the boots |
 | 9-20 | 3-5 launch, rise, slow | thrust flame, ground dust |
-| 20-34 | 6-8 open, spread, charge | the sky dims to about 45% black, sparks around the armor, pods unlatch |
-| 34-44 | 9-11 aim, fire, recoil | launch puffs from both pods, missiles streak up out of the screen |
-| 44-62 | 12-14 command, hold, close | the rain: missiles enter from the upper left and dive to the lower right at 45 degrees, three waves, heavy impacts on frames 50, 53, 56, debris, dust, glowing ground cracks |
+| 20-52 | 6-8 open, spread, charge, then 7 and 8 take turns while the hero floats | the sky dims to about 45% black, a glow on the chest while he charges |
+| 42-62 | 13-16 settle, close, descend, land | the rain: missiles enter from the upper left and dive to the lower right at 45 degrees, three waves, heavy impacts on frames 50, 53, 56, debris, dust, glowing ground cracks |
 | 58-64 | 15-16 descend, land | the sky brightens again, last embers |
+
+The hero does not point at the sky and no missile leaves his body: poses 9 to 12 of the second skill 3 sheet and the launch puffs are not used.
 
 - The missile sprite is drawn horizontal, pointing right, with its trail to the left. The build script rotates it 45 degrees clockwise, so it falls from the upper left to the lower right onto the enemy line.
 - Screen shake is the client's `shock_screen` anchor. The old section has it twice; the build script adds one every third frame from 44 to 62 so the screen trembles through the whole rain and kicks on the three heavy hits. How the client reacts to back to back anchors is not yet seen in the game.

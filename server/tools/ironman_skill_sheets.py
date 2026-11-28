@@ -56,7 +56,6 @@ FX: Dict[str, List[Fx]] = {
     "fx_missile": [
         Fx(["msl_a"], [(0.0, 0.10, 0.67, 0.45)], 290, NOSE),
         Fx(["msl_b"], [(0.67, 0.10, 1.0, 0.45)], 190, NOSE),
-        Fx(["puff_%d" % n for n in range(1, 5)], grid(4, 1, 0.52, 1.0), 170, CENTER),
     ],
     "fx_explosion": [Fx(["xs_%d" % n for n in range(1, 9)], grid(4, 2), 230, GROUND)],
     "fx_explosion_big": [Fx(["xb_%d" % n for n in range(1, 9)], grid(4, 2), 480, GROUND)],
@@ -111,7 +110,7 @@ def extract_fx(sheet: Image.Image, spec: Fx) -> List[Tuple[Image.Image, Tuple[fl
         box = (int(left * sheet.width), int(top * sheet.height), int(right * sheet.width), int(bottom * sheet.height))
         cell = keyed.crop(box)
         try:
-            cut, where = _cell_union(cell, 0.01 if name.startswith("puff") else 0.04)
+            cut, where = _cell_union(cell, 0.04)
         except KitError:
             raise KitError("the %s cell is empty" % name)
         if spec.pivot == GROUND:

@@ -36,7 +36,7 @@ WINDOW = (-360, -520, 1020, 300)
 # display list slots (the idle body uses the low ones) and draw order
 POSE_BASE = 300
 MISSILE_BASE, SMALL_BASE, BIG_BASE = 330, 370, 395
-CHUNK_BASE, DUST_BASE, CRACK_BASE, PUFF_BASE = 410, 450, 465, 480
+CHUNK_BASE, DUST_BASE, CRACK_BASE = 410, 450, 465
 FX_BASE, DIM_DEPTH = 500, 520
 Z_DIM, Z_RAIN, Z_HERO, Z_CRACK, Z_MISSILE, Z_EXPLOSION, Z_CHUNK, Z_DUST, Z_BEAM = 1, 60, 100, 110, 200, 300, 320, 340, 210
 
@@ -178,8 +178,10 @@ SMALL_BOOM = (1, 1, 1, 1, 2, 2, 2, 2)
 BIG_BOOM = (1, 1, 1, 2, 2, 2, 2, 2)
 CHUNKS = ((-9, 30), (4, 38), (12, 26))            # (sideways speed, upward speed) of the debris
 
-POSES_S3 = [(1, 0), (2, 4), (3, 8), (4, 11), (5, 15), (6, 19), (7, 23), (8, 27), (9, 33), (10, 36), (11, 39),
-            (12, 43), (13, 50), (14, 55), (15, 58), (16, 61)]
+# fly up, spread the arms and hold them while the rain falls (poses 7 and 8 take turns), then settle.
+# Poses 9-12 of the sheet (pointing at the sky, firing) are not used.
+POSES_S3 = [(1, 0), (2, 4), (3, 8), (4, 11), (5, 15), (6, 19), (7, 23), (8, 27), (7, 33), (8, 38), (7, 43),
+            (8, 47), (13, 52), (14, 56), (15, 59), (16, 62)]
 LIFT_S3 = ramp([(0, 0), (8, 0), (11, -60), (15, -170), (20, -190), (52, -190), (64, 0)])
 DIM_S3 = ramp([(0, 0), (22, 0), (40, 120), (58, 120), (64, 0)])
 SHAKE_S3 = (44, 47, 50, 53, 56, 59, 62)
@@ -236,28 +238,11 @@ def _dust_and_crack(scene, pools, land, ix, iy):
                    0.9, 0.0, 256 * (1 - step / life))
 
 
-def _launch(scene, pools):
-    """Frames 34-42: both shoulder pods flash and six missiles streak up out of the screen."""
-    for pod, side in enumerate((-46, 40)):
-        px, py = scene.x + side, scene.ground + LIFT_S3(35) - 130
-        scene.sequence(PUFF_BASE + pod, Z_MISSILE + 5, ["puff_%d" % n for n in range(1, 5)], 34 + pod, px, py,
-                       0.85, (1, 1, 2, 2))
-    for index in range(6):
-        start = 35 + index
-        depth = pools["missile"].take(start, start + 6)
-        pod = (-46, 40)[index % 2]
-        for step in range(7):
-            frame = start + step
-            scene.draw(frame, depth, Z_MISSILE, "msl_b", scene.x + pod + 14 * step * (1 if pod > 0 else -0.4),
-                       scene.ground + LIFT_S3(frame) - 130 - 80 * step, 0.8, -75 if pod > 0 else -100,
-                       256 if step < 5 else 128)
-
-
 def _charge_glow(scene):
-    for frame in range(22, 35):
-        pulse = 0.55 + 0.35 * (frame - 22) / 12 + 0.08 * math.sin(frame * 1.6)
+    for frame in range(22, 36):
+        pulse = 0.55 + 0.35 * min(1.0, (frame - 22) / 12) + 0.08 * math.sin(frame * 1.6)
         scene.draw(frame, FX_BASE, Z_MISSILE + 8, "uni_3", scene.x + 8, scene.ground + LIFT_S3(frame) - 98,
-                   0.4 * pulse, 0.0, 150 if frame < 33 else 70)
+                   0.4 * pulse, 0.0, 150 if frame < 33 else 150 * (36 - frame) / 3)
 
 
 def _sky_dim(scene):
@@ -267,16 +252,20 @@ def _sky_dim(scene):
             scene.draw(frame, DIM_DEPTH, Z_DIM, "dim", scene.x + 300, scene.ground - 220, 34.0, 0.0, value, sy=22.0)
 
 
+def _bob(frame):
+    """A small float up and down while the hero hangs in the air."""
+    return 4.0 * math.sin(frame * 0.45) if 20 <= frame <= 52 else 0.0
+
+
 def _gongji4(scene):
     lift = LIFT_S3
     scene.idle()
     scene.shadow(lift)
     scene.flame(lift)
-    scene.poses("s3", POSES_S3, lambda frame: (0.0, lift(frame)))
+    scene.poses("s3", POSES_S3, lambda frame: (0.0, lift(frame) + _bob(frame)))
     _sky_dim(scene)
     _charge_glow(scene)
     pools = _missile_pools()
-    _launch(scene, pools)
     for land, x, y, heavy in RAIN:
         _fall(scene, pools, land, x, y, heavy)
     scene.keep_anchors(SHAKE_S3)
