@@ -102,9 +102,9 @@ def _extruded(part: Image.Image) -> Image.Image:
     return Image.fromarray(padded, "RGBA")
 
 
-def _shelves(sizes: Dict[str, Tuple[int, int]], start_x: int, max_width: int):
+def _shelves(sizes: Dict[str, Tuple[int, int]], start_x: int, max_width: int, start_y: int = 0):
     """name -> (x, y) of each frame's inner corner, packed in shelves, tallest first; and the used height."""
-    placed, x, y, row = {}, start_x, 0, 0
+    placed, x, y, row = {}, start_x, start_y, 0
     for name in sorted(sizes, key=lambda n: (-sizes[n][1], n)):
         w, h = sizes[name]
         if x + w + 2 * PADDING > max_width:
@@ -115,8 +115,9 @@ def _shelves(sizes: Dict[str, Tuple[int, int]], start_x: int, max_width: int):
 
 
 def repack(atlas: Image.Image, plist: dict, replace: Dict[str, Image.Image], add: Dict[str, Image.Image],
-           max_width: int = MAX_WIDTH):
-    """(new atlas, new plist, dither mask). `replace` keeps rectangle and rotation; `add` goes to the right."""
+           max_width: int = MAX_WIDTH, below: bool = False):
+    """(new atlas, new plist, dither mask). `replace` keeps rectangle and rotation; `add` goes to the
+    right of the old atlas, or below it with `below` (a wider packing area, a shorter texture)."""
     frames = plist["frames"]
     for name, part in replace.items():
         if name not in frames:
@@ -126,8 +127,12 @@ def repack(atlas: Image.Image, plist: dict, replace: Dict[str, Image.Image], add
     for name in add:
         if name in frames:
             raise AtlasError("%s is already a frame" % name)
-    placed, shelf_height = _shelves({n: im.size for n, im in add.items()}, atlas.width + GAP, max_width) \
-        if add else ({}, 0)
+    if add and below:
+        placed, shelf_height = _shelves({n: im.size for n, im in add.items()}, 0, max_width, atlas.height + GAP)
+    elif add:
+        placed, shelf_height = _shelves({n: im.size for n, im in add.items()}, atlas.width + GAP, max_width)
+    else:
+        placed, shelf_height = {}, 0
     width = max([atlas.width] + [placed[n][0] + add[n].width + PADDING for n in add])
     height = max(atlas.height, shelf_height)
     canvas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
@@ -154,7 +159,8 @@ def _load_png(path: Path) -> Image.Image:
         return image.convert("RGBA")
 
 
-def edit(name: str, anim_dir: Path, parts_dir: Path, new_frames: Dict[str, str], out_dir: Path) -> dict:
+def edit(name: str, anim_dir: Path, parts_dir: Path, new_frames: Dict[str, str], out_dir: Path,
+         below: bool = False) -> dict:
     atlas = decode_ccz((anim_dir / (name + "-hd.pvr.ccz")).read_bytes())
     plist = plistlib.loads((anim_dir / (name + ".plist")).read_bytes())
     replace = {}
@@ -165,7 +171,7 @@ def edit(name: str, anim_dir: Path, parts_dir: Path, new_frames: Dict[str, str],
             if not _same(part, read_frame(atlas, entry)):
                 replace[frame_name] = part
     add = {frame_name: _load_png(parts_dir / frame_name) for frame_name in new_frames.values()}
-    canvas, new_plist, dither = repack(atlas, plist, replace, add)
+    canvas, new_plist, dither = repack(atlas, plist, replace, add, below=below)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / (name + "-hd.pvr.ccz")).write_bytes(encode_ccz(canvas, dither))
     (out_dir / (name + ".plist")).write_bytes(plistlib.dumps(new_plist, fmt=plistlib.FMT_XML))
@@ -179,8 +185,10 @@ def main(argv=None):
     ap.add_argument("parts_dir", type=Path)
     ap.add_argument("new_frames", type=Path, help="JSON {label: frame name} of the frames to add")
     ap.add_argument("out_dir", type=Path)
+    ap.add_argument("--below", action="store_true", help="pack the added frames under the old atlas (shorter texture)")
     args = ap.parse_args(argv)
-    result = edit(args.name, args.anim_dir, args.parts_dir, json.loads(args.new_frames.read_text()), args.out_dir)
+    result = edit(args.name, args.anim_dir, args.parts_dir, json.loads(args.new_frames.read_text()), args.out_dir,
+                  below=args.below)
     print("replaced %d frames, added %d, atlas %dx%d" % (len(result["replaced"]), len(result["added"]), *result["size"]))
     return 0
 

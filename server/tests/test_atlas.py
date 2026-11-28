@@ -108,6 +108,21 @@ class RepackTests(unittest.TestCase):
         for name, part in sprites.items():
             self.assertEqual(atlas.read_frame(canvas, new_plist["frames"][name]).tobytes(), part.tobytes())
 
+    def test_frames_can_be_packed_below_the_old_atlas(self):
+        image, plist = _sheet()
+        sprites = {"s%d.png" % i: Image.new("RGBA", (120, 40 + 7 * i), (i * 20, 0, 0, 255)) for i in range(8)}
+        canvas, new_plist, _ = atlas.repack(image, plist, {}, sprites, max_width=260, below=True)
+        boxes = [atlas.frame_box(new_plist["frames"][n])[:4] for n in sprites]
+        for x, y, w, h in boxes:
+            self.assertGreaterEqual(y, image.height + atlas.GAP + atlas.PADDING)
+            self.assertLessEqual(x + w + atlas.PADDING, 260)
+        for index, (x, y, w, h) in enumerate(boxes):
+            for ox, oy, ow, oh in boxes[index + 1:]:
+                pad = 2 * atlas.PADDING
+                self.assertTrue(x + w + pad <= ox or ox + ow + pad <= x or y + h + pad <= oy or oy + oh + pad <= y)
+        for name, part in sprites.items():
+            self.assertEqual(atlas.read_frame(canvas, new_plist["frames"][name]).tobytes(), part.tobytes())
+
     def test_an_added_name_that_exists_is_refused(self):
         image, plist = _sheet()
         with self.assertRaises(atlas.AtlasError):
