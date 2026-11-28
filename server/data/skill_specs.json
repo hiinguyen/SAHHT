@@ -2491,11 +2491,10 @@
     "op": "control",
     "target": "hit",
     "kind": "stun",
-    "rounds": 1,
-    "chance": 50
+    "rounds": 1
    }
   ],
-  "note": "stun duration unstated, 1 round assumed"
+  "note": "redesigned 2026-11-28: every enemy hit is stunned for 1 round, no chance roll"
  },
  "3910": {
   "trigger": "active",
