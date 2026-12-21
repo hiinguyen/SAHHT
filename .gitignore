@@ -6,6 +6,8 @@ decompiled/apk/
 decompiled/lua/
 decompiled/characters/
 decompiled/preview/
+# Other games studied for reference (third-party code and assets).
+research/
 __pycache__/
 README.md
 gm-app/build/
