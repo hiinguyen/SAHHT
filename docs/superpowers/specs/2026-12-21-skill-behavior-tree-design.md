@@ -128,6 +128,21 @@ Python, standard library, run before packing:
 - Emulator: patch the installed APK with the runner and the three skills, fight with card 3800 at normal and fast speed, press Skip during the ultimate, and check damage numbers, death, the battle continuing, and the screen returning to normal (camera, dim).
   Logcat must show no `LUA ERROR`.
 
+## Revisions during planning
+
+These changes were made while writing `docs/superpowers/plans/2026-12-21-skill-behavior-tree.md`, after reading the client code in more detail.
+
+- Client Lua lives in `server/tools/client_lua/` (next to `status_bar.lua`), not `server/client_lua/`.
+- The runner is split in two: `skill_tree.lua` (pure, tested under `lua5.1` with a fake engine) and `skill_tree_engine.lua` (the cocos2d-x calls).
+- The safety timer is a fixed 480 frames: the client cannot read a section's length at runtime.
+- Every `Hit` calls `anchorAllCall` with `num = 1` and amounts the runner computes (even split, or by `share`; the last hit carries the remainder and the heals), so even and weighted splits share one path.
+- `Hit.mode` is the `bao` mode (0, 1 or 2; default 2 as in Iron Man's anchors).
+- `Effect` and `Particle` require `frames` and take `layer` `up` (default), `battle` or `down`; effects are created looping and removed by the runner, because `createEffectAnim` without looping removes its parent.
+- A `Flash` node (white flash through `m_colorLayer`, the `baiping` anchor's effect) replaces the white `Effect` of 3830.
+- `Wait`, `Anim`, `Move`, `Dim` and `Camera` take time; `Hit`, `Flash`, `Effect`, `Particle` and `Shake` are instant.
+- `Anim.rhythm` may be 0 to hold a frame, as the old skills do with `qianjin`.
+- Skip is detected by polling `scene.m_clickFlag` every 0.1 s; it undoes the screen state without calling `skillOver`.
+
 ## Risks
 
 - `Camera` moves the battle layers that also hold damage labels and other units; scaling around a point must be undone exactly, so the undo stores and restores the original scale and position.
