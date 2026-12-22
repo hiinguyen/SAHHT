@@ -129,7 +129,7 @@ do
   check(e.calls[1] == "effect shouji_1 target 0" and e.calls[2] == "particle particle_fly_up 0",
     "effect and particle start at 0")
   check(e.calls[#e.calls] == "over 10", "instant nodes take no time")
-  check(e.removed.fx1 ~= nil and e.removed.p2 ~= nil, "handles removed")
+  check(e.removed.fx1 == 1 and e.removed.p2 == 1, "each handle removed exactly once")
   check(e.undone.shake == 1 and e.undone.flash == 1, "shake and flash undone once")
 end
 
@@ -181,6 +181,101 @@ do
   local e = run({"Sequence", {"Jump"}, {"Wait", frames = 1}})
   e.runAll()
   check(e.over == 1, "unknown kind skipped")
+end
+
+-- An effect removed by its own timer is not removed again by the finish undo
+do
+  local e = run({"Sequence", {"Effect", anim = "shouji_1", frames = 5}, {"Wait", frames = 20}})
+  e.runAll(5)
+  check(e.removed.fx1 == 1, "effect removed by its timer at frame 5")
+  e.runAll()
+  check(e.removed.fx1 == 1, "effect removed exactly once in a 20-frame sequence")
+  check(e.over == 1, "sequence still finishes after the effect is removed")
+end
+
+-- Skip before the effect timer: the undo removes the effect once, the timer does nothing
+do
+  local e = run({"Sequence", {"Effect", anim = "shouji_1", frames = 30}, {"Wait", frames = 50}})
+  e.runAll(10)
+  e.skipCb()
+  e.runAll()
+  check(e.removed.fx1 == 1, "skip removes the effect once, by the undo")
+  check(e.over == 0, "no skillOver after skip")
+end
+
+-- A skill without a tree table ends at once, exactly once
+do
+  local e = run(nil)
+  e.runAll()
+  check(e.over == 1 and e.calls[#e.calls] == "over 0", "nil tree finishes at frame 0")
+end
+
+-- A non-table child is skipped like an unknown kind, the sequence still finishes
+do
+  local e = run({"Sequence", 5, {"Wait", frames = 1}})
+  e.runAll()
+  check(e.over == 1 and e.calls[#e.calls] == "over 1", "non-table child skipped, sequence finishes")
+end
+
+-- An engine error inside a node start finishes the skill at once, not at the safety timer
+do
+  local e = fakeEngine()
+  e.moveTo = function() error("moveTo broke") end
+  tree_runner.run({tree = {"Move", to = "target", frames = 4}}, {}, {}, e)
+  e.runAll()
+  check(e.over == 1 and e.calls[#e.calls] == "over 0", "engine error in a node start ends the skill at frame 0")
+end
+
+-- A hit that throws during the finish replay still gets exactly one skillOver
+do
+  local e = fakeEngine({sections = {never = 100000}, hurt = {10}})
+  e.hit = function() error("hit broke") end
+  tree_runner.run({tree = {"Sequence", {"Anim", section = "never", untilEnd = true}, {"Hit"}}}, {}, {}, e)
+  e.runAll(tree_runner.MAX_FRAMES)
+  e.runAll()
+  check(e.over == 1, "throwing finish replay still gives exactly one skillOver")
+end
+
+-- An engine that calls a child's done twice does not advance the Sequence twice
+do
+  local e = fakeEngine()
+  e.moveTo = function(to, ox, oy, frames, jump, done)
+    e.delay(frames, done)
+    e.delay(frames, done)
+  end
+  tree_runner.run({tree = {"Sequence", {"Move", to = "target", frames = 4},
+    {"Anim", section = "qianjin", frames = 4}, {"Wait", frames = 10}}}, {}, {}, e)
+  e.runAll()
+  local anims = 0
+  for _, c in ipairs(e.calls) do if c:find("^anim ") then anims = anims + 1 end end
+  check(anims == 1, "a child calling done twice starts the next sibling once")
+  check(e.calls[#e.calls] == "over 18", "sequence still waits for its sibling")
+end
+
+-- A child calling done twice does not end a Parallel early
+do
+  local e = fakeEngine()
+  e.moveTo = function(to, ox, oy, frames, jump, done)
+    e.delay(frames, done)
+    e.delay(frames, done)
+  end
+  tree_runner.run({tree = {"Parallel", {"Move", to = "target", frames = 2}, {"Wait", frames = 10}}}, {}, {}, e)
+  e.runAll()
+  check(e.calls[#e.calls] == "over 10", "a child calling done twice does not end a Parallel early")
+end
+
+-- Hits skipped before the safety timer keep their own share and mode in the finish replay
+do
+  local e, ctx, bs = run({"Sequence", {"Anim", section = "never", untilEnd = true},
+    {"Hit", share = 3, mode = 1}, {"Hit", share = 1}},
+    {sections = {never = 100000}, hurt = {100}})
+  e.runAll(tree_runner.MAX_FRAMES)
+  check(bs.m_anchor_num == 2, "two hit nodes counted")
+  check(#e.hits == 2, "both skipped hits fired at finish")
+  check(e.hits[1].amounts[1] == 75 and e.hits[2].amounts[1] == 25, "finish replay splits 75/25 by share")
+  check(e.hits[1].mode == 1 and e.hits[2].mode == 2, "finish replay keeps each hit's mode")
+  check(not e.hits[1].last and e.hits[2].last, "last replayed hit is the last one")
+  check(e.over == 1, "one skillOver")
 end
 
 if failures > 0 then

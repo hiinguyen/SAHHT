@@ -18,6 +18,23 @@ local function guard(ctx, f)
   end
 end
 
+-- Lets f run at most once: an engine that calls a callback twice must not advance a Sequence twice
+-- or end a Parallel early.
+local function once(f)
+  local called = false
+  return function(...)
+    if called then return end
+    called = true
+    return f(...)
+  end
+end
+
+-- Runs f and logs its error instead of letting it stop the skill.
+local function attempt(ctx, what, f, ...)
+  local ok, err = pcall(f, ...)
+  if not ok then ctx.engine.log("skill_tree: " .. what .. " failed: " .. tostring(err)) end
+end
+
 local function addUndo(ctx, key, f)
   if ctx.undo[key] == nil then
     ctx.undoOrder[#ctx.undoOrder + 1] = key
@@ -25,25 +42,45 @@ local function addUndo(ctx, key, f)
   end
 end
 
-local function hitWeights(node, acc)
-  acc = acc or {count = 0, sumW = 0}
+local function dropUndo(ctx, key)
+  if ctx.undo[key] == nil then return end
+  ctx.undo[key] = nil
+  for i, k in ipairs(ctx.undoOrder) do
+    if k == key then
+      table.remove(ctx.undoOrder, i)
+      return
+    end
+  end
+end
+
+-- Hit nodes of the tree in tree order, with the sum of their shares.
+local function collectHits(node, acc)
   if type(node) ~= "table" then return acc end
   if node[1] == "Hit" then
-    acc.count = acc.count + 1
+    acc.list[#acc.list + 1] = node
     acc.sumW = acc.sumW + (node.share or 1)
   end
-  for i = 2, #node do hitWeights(node[i], acc) end
+  for i = 2, #node do collectHits(node[i], acc) end
   return acc
 end
 
 function M.start(node, ctx, done)
   if ctx.finished then return end
+  done = once(done)
+  if type(node) ~= "table" then
+    ctx.engine.log("skill_tree: node is not a table: " .. tostring(node))
+    return done()
+  end
   local f = START[node[1]]
   if f == nil then
     ctx.engine.log("skill_tree: unknown node kind " .. tostring(node[1]))
     return done()
   end
-  f(node, ctx, guard(ctx, done))
+  local ok, err = pcall(f, node, ctx, guard(ctx, done))
+  if not ok then
+    ctx.engine.log("skill_tree: node " .. tostring(node[1]) .. " failed: " .. tostring(err))
+    M.finish(ctx)
+  end
 end
 
 START.Sequence = function(node, ctx, done)
@@ -85,11 +122,15 @@ START.Move = function(node, ctx, done)
   ctx.engine.moveTo(node.to or "self", off[1], off[2], node.frames or 0, node.jump or 0, done)
 end
 
-function M.fireHit(ctx, weight, mode)
+-- Fires one Hit node once; the last hit fired carries the remainder so the total is exact.
+function M.fireHit(ctx, node)
   local h = ctx.hits
-  if h.fired >= h.count then return end
+  if h.firedNodes[node] then return end
+  h.firedNodes[node] = true
   h.fired = h.fired + 1
   local last = h.fired == h.count
+  local share = node.share or 1
+  local mode = node.mode or M.DEFAULT_HIT_MODE
   local amounts = {}
   for k, total in ipairs(ctx.hurt) do
     local given = h.delivered[k] or 0
@@ -97,25 +138,31 @@ function M.fireHit(ctx, weight, mode)
     if last then
       amount = total - given
     else
-      amount = math.floor(total * weight / h.sumW)
+      amount = math.floor(total * share / h.sumW)
     end
     h.delivered[k] = given + amount
     amounts[k] = amount
   end
   ctx.bs.m_anchor_index = h.fired
-  ctx.engine.hit(amounts, mode or M.DEFAULT_HIT_MODE, last)
+  ctx.engine.hit(amounts, mode, last)
 end
 
 START.Hit = function(node, ctx, done)
-  M.fireHit(ctx, node.share or 1, node.mode)
+  M.fireHit(ctx, node)
   done()
+end
+
+-- Removes the handle once: by its timer, or by the finish/skip undo, whichever runs first.
+local function removeHandle(ctx, handle)
+  if ctx.undo[handle] == nil then return end
+  dropUndo(ctx, handle)
+  ctx.engine.remove(handle)
 end
 
 local function spawn(ctx, handle, frames)
   if handle == nil then return end
-  local engine = ctx.engine
-  addUndo(ctx, handle, function() engine.remove(handle) end)
-  engine.delay(frames or 0, function() engine.remove(handle) end)
+  addUndo(ctx, handle, function() ctx.engine.remove(handle) end)
+  ctx.engine.delay(frames or 0, guard(ctx, function() removeHandle(ctx, handle) end))
 end
 
 START.Effect = function(node, ctx, done)
@@ -156,21 +203,25 @@ end
 
 local function cleanup(ctx)
   for _, key in ipairs(ctx.undoOrder) do
-    local ok, err = pcall(ctx.undo[key])
-    if not ok then ctx.engine.log("skill_tree: undo failed: " .. tostring(err)) end
+    attempt(ctx, "undo", ctx.undo[key])
   end
   ctx.undo, ctx.undoOrder = {}, {}
-  ctx.engine.unwatch()
+  attempt(ctx, "unwatch", ctx.engine.unwatch)
 end
 
+-- Ends the skill once. Hits not yet fired are replayed in tree order with their own share and mode,
+-- and skillOver is always reached even if an engine call throws.
 function M.finish(ctx)
   if ctx.finished then return end
   ctx.finished = true
-  while ctx.hits.fired < ctx.hits.count do M.fireHit(ctx, 1, nil) end
+  for _, node in ipairs(ctx.hits.list) do
+    attempt(ctx, "hit", M.fireHit, ctx, node)
+  end
   cleanup(ctx)
-  ctx.engine.skillOver()
+  attempt(ctx, "skillOver", ctx.engine.skillOver)
 end
 
+-- Skip: undo the screen state, no damage and no skillOver.
 function M.abort(ctx)
   if ctx.finished then return end
   ctx.finished = true
@@ -179,15 +230,19 @@ end
 
 function M.run(skill, bs, scene, engine)
   engine = engine or require("skill_effect.skill_tree_engine").new(scene, bs)
-  local weights = hitWeights(skill.tree)
+  local tree = type(skill) == "table" and skill.tree or nil
+  local hits = collectHits(tree, {list = {}, sumW = 0})
   local ctx = {
     engine = engine, bs = bs, scene = scene, finished = false,
     undo = {}, undoOrder = {},
     hurt = engine.hurtValues() or {},
-    hits = {count = weights.count, fired = 0, sumW = weights.sumW, delivered = {}},
+    hits = {
+      list = hits.list, count = #hits.list, fired = 0, sumW = hits.sumW,
+      delivered = {}, firedNodes = {},
+    },
   }
   bs.m_anchor_index = 0
-  bs.m_anchor_num = weights.count
+  bs.m_anchor_num = #hits.list
   engine.onAnchor(function(strValue)
     if not ctx.finished and type(strValue) == "string" and string.find(strValue, '"wav"', 1, true) then
       engine.playAnchor(strValue)
@@ -195,7 +250,12 @@ function M.run(skill, bs, scene, engine)
   end)
   engine.watchSkip(function() M.abort(ctx) end)
   engine.delay(M.MAX_FRAMES, function() M.finish(ctx) end)
-  M.start(skill.tree, ctx, function() M.finish(ctx) end)
+  if type(tree) ~= "table" then
+    engine.log("skill_tree: skill has no tree table")
+    M.finish(ctx)
+    return ctx
+  end
+  M.start(tree, ctx, function() M.finish(ctx) end)
   return ctx
 end
 
