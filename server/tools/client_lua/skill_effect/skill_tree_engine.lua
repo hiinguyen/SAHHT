@@ -4,6 +4,7 @@
 local E = {}
 
 local CAMERA_LAYERS = {"m_battle_down_layer", "m_battle_layer", "m_battle_up_layer"}
+local BATTLE_LAYER = "m_battle_layer"
 local TOP_Z = 100000
 local DIM_Z = -100000
 
@@ -42,13 +43,21 @@ function E.new(scene, bs)
     end
   end)
 
+  -- A displaced section-end callback would never run, so it is called once after the new state is in
+  -- place; otherwise a Parallel branch waiting on it would stall until the safety timer.
   function e.playSection(name, rhythm)
+    local stale = pendingEnd
     pendingEnd = nil
     game_util:playSection(node, name, attacker.aniState)
     node:setRhythm(rhythm * public_config.action_rythm)
+    if stale then stale() end
   end
 
-  function e.onSectionEnd(cb) pendingEnd = cb end
+  function e.onSectionEnd(cb)
+    local stale = pendingEnd
+    pendingEnd = cb
+    if stale then stale() end
+  end
 
   -- anchors and hits ---------------------------------------------------------
   local function anchorAll(strValue, hurts, num, index, adds, addValues)
@@ -237,15 +246,32 @@ function E.new(scene, bs)
 
   -- camera ------------------------------------------------------------------------
   local saved, cameraActions, cameraDone = nil, {}, nil
+  -- Completion of the last layer's tween: every layer has finished, so the references are dropped.
   local function settleCamera()
     local f = cameraDone
     cameraDone = nil
+    cameraActions = {}
     if f then f() end
   end
 
+  local function stopCameraAction(name)
+    local action = cameraActions[name]
+    cameraActions[name] = nil
+    if action then scene[name]:stopAction(action) end
+  end
+
+  -- Maps a point f of m_battle_layer (its local space) to the parent space of the battle layer in the
+  -- SAVED state. A layer with scale s and anchor ap maps its local point g to
+  -- (x + ap.x + s * (g.x - ap.x), y + ap.y + s * (g.y - ap.y)); the CCB layers ignore the anchor for
+  -- position, as the target formula below assumes. Using the saved values (not the zoomed ones)
+  -- makes every camera call focus on the screen point the focus had before any zoom.
+  local function savedPointInParent(f)
+    local sb = saved[BATTLE_LAYER]
+    local ap = scene[BATTLE_LAYER]:getAnchorPointInPoints()
+    return sb.x + ap.x + sb.scale * (f.x - ap.x), sb.y + ap.y + sb.scale * (f.y - ap.y)
+  end
+
   function e.camera(zoom, focus, frames, done)
-    local f = points(focus)[1]
-    local world = layer:convertToWorldSpace(ccp(f.x, f.y))
     if not saved then
       saved = {}
       for _, name in ipairs(CAMERA_LAYERS) do
@@ -254,19 +280,19 @@ function E.new(scene, bs)
         saved[name] = {scale = l:getScale(), x = x, y = y}
       end
     end
+    local fx, fy = savedPointInParent(points(focus)[1])
+    local parentOfBattle = scene[BATTLE_LAYER]:getParent()
+    local world = parentOfBattle:convertToWorldSpace(ccp(fx, fy))
     local stale = cameraDone
     cameraDone = nil
     local t = seconds(frames) * public_config.action_rythm
     for i, name in ipairs(CAMERA_LAYERS) do
       local l, s = scene[name], saved[name]
+      stopCameraAction(name)
       local fp = l:getParent():convertToNodeSpace(world)
       local ap = l:getAnchorPointInPoints()
-      local ax, ay = s.x + ap.x, s.y + ap.y
-      local tx, ty = s.x + (fp.x - ax) * (1 - zoom), s.y + (fp.y - ay) * (1 - zoom)
-      if cameraActions[name] then
-        l:stopAction(cameraActions[name])
-        cameraActions[name] = nil
-      end
+      -- Keeps the focus point fixed on screen: at zoom 1 the target is exactly the saved position.
+      local tx, ty = s.x + (fp.x - (s.x + ap.x)) * (1 - zoom), s.y + (fp.y - (s.y + ap.y)) * (1 - zoom)
       if t <= 0 then
         l:setScale(s.scale * zoom)
         l:setPosition(ccp(tx, ty))
@@ -289,7 +315,7 @@ function E.new(scene, bs)
     if not saved then return end
     for _, name in ipairs(CAMERA_LAYERS) do
       local l, s = scene[name], saved[name]
-      if cameraActions[name] then l:stopAction(cameraActions[name]) end
+      stopCameraAction(name)
       l:setScale(s.scale)
       l:setPosition(ccp(s.x, s.y))
     end
