@@ -1,8 +1,12 @@
 """tools/skill_tree.py: reading, validating and outlining skill behavior trees."""
 
+import contextlib
+import io
 import os
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from tools import skill_tree as st
 
@@ -37,6 +41,17 @@ class ReaderTests(unittest.TestCase):
     def test_a_file_without_a_tree_is_refused(self):
         with self.assertRaises(ValueError):
             st.extract_tree("local skill = {}\nreturn skill\n")
+
+    def test_a_comment_and_a_string_with_tree_before_the_real_tree_are_skipped(self):
+        source = ('-- tree = {1}\n'
+                  'local note = "tree = {2}"\n'
+                  "local other = 'tree = {3}'\n"
+                  'local s = {tree = {"Wait", frames = 1}}\n')
+        self.assertEqual(st.extract_tree(source), {1: "Wait", "frames": 1})
+
+    def test_lua_outside_the_tree_is_scanned_not_refused(self):
+        source = 'local f = function(a) return a:b(1) end\nlocal skill = {tree = {"Flash"}, call = f}\n'
+        self.assertEqual(st.extract_tree(source), {1: "Flash"})
 
 
 class ValidateTests(unittest.TestCase):
@@ -93,6 +108,20 @@ class ValidateTests(unittest.TestCase):
         self.assertIn("tree Wait: only Sequence and Parallel have children",
                       self.errors('{"Wait", frames = 1, {"Hit"}}'))
 
+    def test_mixed_keys_in_an_offset_are_an_error_not_a_crash(self):
+        errors = self.errors('{"Move", to = "target", offset = {1, x = 2}, frames = 4}')
+        self.assertIn("tree Move: 'offset' must be {x, y}", errors)
+
+    def test_a_child_that_is_not_a_node_is_an_error_not_a_crash(self):
+        errors = self.errors('{"Sequence", "Wait", {"Hit"}}')
+        self.assertIn("tree[2]: a node is a table starting with its kind", errors)
+
+    def test_a_non_numeric_frames_or_rhythm_is_an_error_not_a_crash(self):
+        errors = self.errors('{"Sequence", {"Wait", frames = "x"}, {"Anim", section = "gongji2", untilEnd = true,'
+                             ' rhythm = "x"}}')
+        self.assertIn("tree[2] Wait: 'frames' must be a number of frames (0 or more)", errors)
+        self.assertIn("tree[3] Anim: 'rhythm' must be a number 0 or more", errors)
+
 
 class LengthTests(unittest.TestCase):
     def test_sequence_adds_parallel_takes_the_longest_and_until_end_uses_the_section(self):
@@ -107,6 +136,112 @@ class LengthTests(unittest.TestCase):
                          "     0  Sequence\n"
                          "     0    Wait(frames=4)\n"
                          "     4    Hit(mode=2)")
+
+
+class OutlineTests(unittest.TestCase):
+    def test_outline_survives_mixed_keys(self):
+        tree = tree_of('{"Move", offset = {1, x = 2}, frames = 4}')
+        self.assertIn("Move(frames=4, offset={1, 2})", st.outline(tree, SECTIONS))
+
+
+class CliTests(unittest.TestCase):
+    """`check` on a temp client: the animation is patched, the asset files are real."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name) / "decompiled"
+        (self.root / "apk/assets/iphonehd/anim").mkdir(parents=True)
+        (self.root / "apk/assets/iphonehd/anim/ironman.swf.sam").write_bytes(b"")
+        env = mock.patch.dict(os.environ, {"SAHHT_DECOMPILED": str(self.root)})
+        env.start()
+        self.addCleanup(env.stop)
+        sections = mock.patch.object(st, "load_sections", return_value=SECTIONS)
+        sections.start()
+        self.addCleanup(sections.stop)
+
+    def write_skill(self, name, body):
+        path = Path(self.tmp.name) / name
+        path.write_text("local skill = {\n  tree = %s,\n}\n" % body, encoding="utf-8")
+        return path
+
+    def check(self, *paths):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = st.main(["check", *map(str, paths), "--anim", "ironman"])
+        return code, out.getvalue()
+
+    def test_a_valid_tree_prints_its_outline_and_returns_zero(self):
+        path = self.write_skill("ok.lua", '{"Sequence", {"Wait", frames = 4}, {"Hit", mode = 2}}')
+        code, out = self.check(path)
+        self.assertEqual(code, 0)
+        self.assertIn("(4 frames)", out)
+        self.assertIn("     0    Wait(frames=4)", out)
+        self.assertNotIn("ERROR", out)
+
+    def test_invalid_trees_print_errors_and_no_outline(self):
+        bodies = [
+            '{"Sequence", "Wait", {"Hit"}}',
+            '{"Wait", frames = "x"}',
+            '{"Anim", section = "gongji2", untilEnd = true, rhythm = "x"}',
+            '{"Move", to = "target", offset = {1, x = 2}, frames = 4}',
+        ]
+        for body in bodies:
+            with self.subTest(body=body):
+                code, out = self.check(self.write_skill("bad.lua", body))
+                self.assertEqual(code, 1)
+                self.assertIn("ERROR tree", out)
+                self.assertNotIn("frames)", out)
+
+    def test_an_unreadable_file_is_reported_and_the_others_are_still_checked(self):
+        broken = Path(self.tmp.name) / "broken.lua"
+        broken.write_text("local x = 1\n", encoding="utf-8")
+        valid = self.write_skill("ok.lua", '{"Wait", frames = 2}')
+        code, out = self.check(broken, valid)
+        self.assertEqual(code, 1)
+        self.assertIn("ERROR %s: no 'tree = {' in the skill file" % broken, out)
+        self.assertIn("(2 frames)", out)
+
+    def test_a_missing_animation_is_one_clear_error(self):
+        (self.root / "apk/assets/iphonehd/anim/ironman.swf.sam").unlink()
+        code, out = self.check(self.write_skill("ok.lua", '{"Wait", frames = 2}'))
+        self.assertEqual(code, 1)
+        self.assertIn("ERROR no animation file", out)
+
+    def test_an_animation_that_fails_to_load_is_one_clear_error(self):
+        with mock.patch.object(st, "load_sections", side_effect=ValueError("bad sam")):
+            code, out = self.check(self.write_skill("ok.lua", '{"Wait", frames = 2}'))
+        self.assertEqual(code, 1)
+        self.assertIn("ERROR cannot read animation", out)
+        self.assertIn("bad sam", out)
+
+
+class FilesTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.anim_dir = self.root / "apk/assets/iphonehd/anim"
+        self.anim_dir.mkdir(parents=True)
+        (self.anim_dir / "ironman.swf.sam").write_bytes(b"")
+
+    def test_load_sections_counts_the_frames_of_each_section(self):
+        fake = mock.Mock()
+        fake.sections.return_value = {"qianjin": [0, 0], "gongji2": [1, 64]}
+        with mock.patch.object(st.sam, "load", return_value=fake) as load:
+            self.assertEqual(st.load_sections(self.root, "ironman"), {"qianjin": 1, "gongji2": 64})
+        self.assertTrue(load.call_args.args[0].endswith("apk/assets/iphonehd/anim/ironman.swf.sam"))
+
+    def test_asset_checker_finds_effect_animations_and_particle_plists(self):
+        (self.root / "apk/assets/iphonehd/anim_effects").mkdir()
+        (self.root / "apk/assets/iphonehd/anim_effects/shouji_1.swf.sam").write_bytes(b"")
+        (self.root / "apk/assets/iphonehd/particle_fly_up.plist").write_bytes(b"")
+        exists = st.asset_checker(self.root)
+        self.assertTrue(exists("anim", "shouji_1"))
+        self.assertTrue(exists("anim", "ironman"))
+        self.assertFalse(exists("anim", "missing"))
+        self.assertTrue(exists("particle", "particle_fly_up"))
+        self.assertFalse(exists("particle", "shouji_1"))
 
 
 class PilotTests(unittest.TestCase):

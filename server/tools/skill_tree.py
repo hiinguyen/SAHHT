@@ -49,18 +49,27 @@ _TOKEN = re.compile(r"""
   | (?P<number>-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)
   | (?P<name>[A-Za-z_][A-Za-z0-9_]*)
   | (?P<punct>[{}=,;])
+  | (?P<other>.)
 """, re.VERBOSE | re.DOTALL)
 
 
-def _tokens(text, start):
+def _scan(text, start=0):
+    """Yield (kind, raw, start, end) for every token after `start`; comments and spaces are skipped.
+
+    Any character that is not a token of the table syntax comes out as kind "other", so arbitrary Lua
+    around the table can be scanned; the parser refuses it inside a table.
+    """
     pos = start
     while pos < len(text):
         m = _TOKEN.match(text, pos)
-        if not m:
-            raise ValueError("unexpected %r at offset %d" % (text[pos:pos + 10], pos))
-        pos = m.end()
         if m.lastgroup != "space":
-            yield m.lastgroup, m.group(), pos
+            yield m.lastgroup, m.group(), pos, m.end()
+        pos = m.end()
+
+
+def _tokens(text, start):
+    for kind, raw, _, end in _scan(text, start):
+        yield kind, raw, end
     raise ValueError("unexpected end of text")
 
 
@@ -113,11 +122,14 @@ def parse_lua_table(text: str, start: int = 0):
 
 
 def extract_tree(source: str) -> dict:
-    m = re.search(r"\btree\s*=\s*\{", source)
-    if not m:
-        raise ValueError("no 'tree = {' in the skill file")
-    tree, _ = parse_lua_table(source, m.end() - 1)
-    return tree
+    """The table after the first `tree = {` key; comments and strings never match."""
+    tokens = list(_scan(source))
+    for i in range(len(tokens) - 2):
+        (kind, raw, _, _), (_, eq, _, _), (_, brace, brace_start, _) = tokens[i], tokens[i + 1], tokens[i + 2]
+        if kind == "name" and raw == "tree" and eq == "=" and brace == "{":
+            tree, _ = parse_lua_table(source, brace_start)
+            return tree
+    raise ValueError("no 'tree = {' in the skill file")
 
 
 # ---- checking --------------------------------------------------------------
@@ -154,7 +166,7 @@ def _check_value(spec, value):
         "frames": (_is_num(value) and value >= 0, "must be a number of frames (0 or more)"),
         "count": (_is_int(value) and value >= 1, "must be a whole number 1 or more"),
         "alpha": (_is_int(value) and 0 <= value <= 255, "must be an integer 0-255"),
-        "xy": (isinstance(value, dict) and sorted(value) == [1, 2] and all(_is_num(v) for v in value.values()),
+        "xy": (isinstance(value, dict) and set(value) == {1, 2} and all(_is_num(v) for v in value.values()),
                "must be {x, y}"),
     }
     ok, message = checks[spec]
@@ -232,7 +244,7 @@ def length(tree, sections: Dict[str, int]) -> float:
 
 def _show(value):
     if isinstance(value, dict):
-        return "{%s}" % ", ".join(_show(value[k]) for k in sorted(value))
+        return "{%s}" % ", ".join(_show(value[k]) for k in sorted(value, key=str))
     if isinstance(value, bool):
         return "true" if value else "false"
     return str(value)
@@ -288,16 +300,33 @@ def main(argv=None):
     if not root:
         ap.error("set SAHHT_DECOMPILED to the extracted client")
     root = Path(root).expanduser()
-    sections, exists = load_sections(root, args.anim), asset_checker(root)
+    anim_path = root / "apk/assets/iphonehd/anim" / (args.anim + ".swf.sam")
+    if not anim_path.is_file():
+        print("ERROR no animation file %s" % anim_path)
+        return 1
+    try:
+        sections = load_sections(root, args.anim)
+    except (OSError, ValueError) as e:
+        print("ERROR cannot read animation %s: %s" % (anim_path, e))
+        return 1
+    exists = asset_checker(root)
     failed = False
     for path in args.files:
-        tree = extract_tree(path.read_text(encoding="utf-8"))
+        try:
+            tree = extract_tree(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            print("ERROR %s: %s" % (path, e))
+            failed = True
+            continue
         errors = validate(tree, sections, exists)
+        if errors:
+            print("# %s" % path)
+            for error in errors:
+                print("ERROR " + error)
+            failed = True
+            continue
         print("# %s  (%g frames)" % (path, length(tree, sections)))
         print(outline(tree, sections))
-        for error in errors:
-            print("ERROR " + error)
-        failed = failed or bool(errors)
     return 1 if failed else 0
 
 
