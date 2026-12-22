@@ -126,6 +126,7 @@ Python 3 standard library only (no pip installs).
 - `tools/skill_sprites.py`: cuts a skill's sprites out of the AI sheets (`pose.png` on grey, `explosion.png` and `missile.png` on black keyed to alpha) into `build/<hero>_skill_sprites/` with `sprites.json` (`docs/skill-art-brief.md` is the prompt; `tests/test_skill_sprites.py`).
 - `tools/art_kit.py`: `export` packs a hero's armor parts on a grid sheet for an image AI, `import` cuts the redrawn sheet back and clips it to the original alpha (`docs/art-brief.md` is the prompt; `tests/test_art_kit.py`).
 - `tools/patch_apk.py`: repoints the client at a URL, rebuilds the APK without the old signature, zipaligns and signs with `~/.android/debug.keystore`.
+- `tools/client_lua/skill_effect/skill_tree.lua` + `skill_tree_engine.lua`: client-side behavior-tree runner for hero skills (a skill file with `tree` opts in); `tools/skill_tree.py` validates and outlines trees; `tools/patch_assets.py --lua` encrypts and adds client Lua. Pilot: Iron Man's three skills. Spec: `docs/superpowers/specs/2026-12-21-skill-behavior-tree-design.md`.
 - `tools/cycle.sh`: one emulator test cycle (restart server, relaunch app, tap "Vào game", print requests and Lua errors, screenshot).
 - Handlers are `(Request, Services[, player]) -> body`; register login handlers in `handlers.LOGIN_HANDLERS`, session handlers in `handlers.SESSION_HANDLERS` or `campaign.HANDLERS`.
 
@@ -133,7 +134,7 @@ Python 3 standard library only (no pip installs).
 
 ```
 cd server
-python3 -I -m unittest discover -s tests -t .          # 364 tests, about 2 min (scrypt dominates)
+python3 -I -m unittest discover -s tests -t .          # 620 tests, about 4 min (scrypt dominates)
 python3 -m tools.audit_scope                            # client modules, views, buttons, cities vs data/scope_2018.json (--draft)
 python3 -m sahht_server.skill_spec data/skill_specs.json data/enemy_skill_specs.json   # validate the skill specs
 python3 -m tools.audit_enemy_skills                      # enemy skill ids vs specs

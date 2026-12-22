@@ -84,6 +84,15 @@ TMPDIR=$PWD/build/tmp python3 -m tools.patch_assets --apk build/device/installed
 - Preview with `sam_render.render_frames(..., window=(-330, -470, 950, 260))`; effects reach far from the hero's 150 x 200 canvas.
 - Tests: `python3 -I -m unittest discover -s tests -t . -p "test_sam*.py"` and the tests of each tool.
 
+## Writing a skill as a behavior tree
+
+- A skill file with a `tree` field runs through `skill_effect/skill_tree.lua` instead of the old track fields; the format and node list are in `docs/superpowers/specs/2026-12-21-skill-behavior-tree-design.md`, examples in `server/tools/client_lua/skill_effect/ironman/`.
+- Hits come from `Hit` nodes only; the `.sam` file's `bao` and `shock_screen` anchors are ignored for tree skills, its `wav` anchors still play.
+- Tree frames run on the art's clock (`skill_tree.newClock`): like `zcAnimNode::update`, one frame per render tick at most and the leftover time is dropped, so a frame lasts two ticks at 60 fps and normal speed, and fast speed gains little when the device renders at 30 fps.
+  Wall-time delays drift ahead of the section; never time a node with `performWithDelay`.
+- Check a tree: `SAHHT_DECOMPILED=... python3 -m tools.skill_tree check <file> --anim <anim>`.
+- Pack with `tools.patch_assets --lua assets/lua/skill_effect/<path>=tools/client_lua/skill_effect/<path>`; the runner and its engine must be in the APK once.
+
 ## Putting it on a device
 
 ```
