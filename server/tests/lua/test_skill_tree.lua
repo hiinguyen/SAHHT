@@ -1,0 +1,190 @@
+-- Tests of skill_effect.skill_tree with a fake engine running in virtual frames.
+local tree_runner = require("skill_effect.skill_tree")
+
+local failures = 0
+local function check(cond, message)
+  if not cond then
+    failures = failures + 1
+    print("FAIL " .. message)
+  end
+end
+
+local function fakeEngine(opts)
+  opts = opts or {}
+  local e = {now = 0, queue = {}, seq = 0, calls = {}, hits = {}, over = 0, removed = {}, undone = {}}
+  local sections = opts.sections or {gongji2 = 64, qianjin = 1}
+  local function record(...) e.calls[#e.calls + 1] = table.concat({...}, " ") end
+  function e.delay(frames, cb)
+    e.seq = e.seq + 1
+    e.queue[#e.queue + 1] = {t = e.now + frames, seq = e.seq, cb = cb}
+  end
+  function e.runAll(limit)
+    limit = limit or 100000
+    while #e.queue > 0 do
+      table.sort(e.queue, function(a, b) if a.t == b.t then return a.seq < b.seq end return a.t < b.t end)
+      local item = e.queue[1]
+      if item.t > limit then return end
+      table.remove(e.queue, 1)
+      e.now = item.t
+      item.cb()
+    end
+  end
+  local endCb
+  function e.playSection(name, rhythm)
+    record("anim", name, e.now)
+    local token = {}
+    e.sectionToken = token
+    e.delay((sections[name] or 1) * (rhythm or 1), function()
+      if e.sectionToken == token and endCb then local f = endCb; endCb = nil; f() end
+    end)
+  end
+  function e.onSectionEnd(cb) endCb = cb end
+  function e.onAnchor(cb) e.anchorCb = cb end
+  function e.playAnchor(s) record("anchor", s) end
+  function e.moveTo(to, ox, oy, frames, jump, done) record("move", to, ox, oy, e.now); e.delay(frames, done) end
+  function e.hit(amounts, mode, isLast)
+    e.hits[#e.hits + 1] = {amounts = amounts, mode = mode, last = isLast, t = e.now}
+  end
+  local handles = 0
+  function e.effect(anim, at) handles = handles + 1; record("effect", anim, at, e.now); return "fx" .. handles end
+  function e.particle(file, at) handles = handles + 1; record("particle", file, e.now); return "p" .. handles end
+  function e.remove(h) e.removed[h] = (e.removed[h] or 0) + 1 end
+  function e.shake(s) record("shake", s, e.now) end
+  function e.resetShake() e.undone.shake = (e.undone.shake or 0) + 1 end
+  function e.flash() record("flash", e.now) end
+  function e.resetFlash() e.undone.flash = (e.undone.flash or 0) + 1 end
+  function e.dim(alpha, frames, done) record("dim", alpha, e.now); e.delay(frames, done) end
+  function e.resetDim() e.undone.dim = (e.undone.dim or 0) + 1 end
+  function e.camera(zoom, focus, frames, done) record("camera", zoom, focus, e.now); e.delay(frames, done) end
+  function e.resetCamera() e.undone.camera = (e.undone.camera or 0) + 1 end
+  function e.watchSkip(cb) e.skipCb = cb end
+  function e.unwatch() e.unwatched = (e.unwatched or 0) + 1 end
+  function e.skillOver() e.over = e.over + 1; record("over", e.now) end
+  function e.hurtValues() return opts.hurt or {100, 50} end
+  function e.log(m) record("log", m) end
+  return e
+end
+
+local function run(tree, opts)
+  local e = fakeEngine(opts)
+  local bs = {}
+  local ctx = tree_runner.run({tree = tree}, bs, {}, e)
+  return e, ctx, bs
+end
+
+-- Sequence order and timing
+do
+  local e = run({"Sequence", {"Anim", section = "qianjin", frames = 4},
+    {"Move", to = "target", offset = {-350, 0}, frames = 4},
+    {"Anim", section = "gongji2", untilEnd = true}})
+  e.runAll()
+  check(e.calls[1] == "anim qianjin 0", "first anim at 0: " .. tostring(e.calls[1]))
+  check(e.calls[2] == "move target -350 0 4", "move at 4: " .. tostring(e.calls[2]))
+  check(e.calls[3] == "anim gongji2 8", "gongji2 at 8: " .. tostring(e.calls[3]))
+  check(e.over == 1, "skillOver once after the sequence")
+  check(e.calls[#e.calls] == "over 72", "over after gongji2 ends: " .. tostring(e.calls[#e.calls]))
+end
+
+-- Parallel waits for the longest child
+do
+  local e = run({"Parallel", {"Wait", frames = 10}, {"Wait", frames = 3}})
+  e.runAll()
+  check(e.calls[#e.calls] == "over 10", "parallel ends with its longest child")
+end
+
+-- Hits split damage evenly, the last one carries the remainder and heals
+do
+  local e, ctx, bs = run({"Sequence", {"Hit", mode = 1}, {"Wait", frames = 2}, {"Hit"}, {"Hit"}},
+    {hurt = {100, 50}})
+  check(bs.m_anchor_num == 3, "anchor num is the hit count")
+  e.runAll()
+  check(#e.hits == 3, "three hits")
+  check(e.hits[1].amounts[1] == 33 and e.hits[2].amounts[1] == 33 and e.hits[3].amounts[1] == 34, "split of 100")
+  check(e.hits[1].amounts[2] == 16 and e.hits[3].amounts[2] == 18, "split of 50")
+  check(e.hits[1].mode == 1 and e.hits[2].mode == 2, "mode given, default 2")
+  check(not e.hits[1].last and e.hits[3].last, "only the last hit is last")
+  check(bs.m_anchor_index == 3, "anchor index counts fired hits")
+end
+
+-- Shares weight the split
+do
+  local e = run({"Sequence", {"Hit", share = 1}, {"Hit", share = 3}}, {hurt = {100}})
+  e.runAll()
+  check(e.hits[1].amounts[1] == 25 and e.hits[2].amounts[1] == 75, "shares 1:3")
+end
+
+-- No hit: m_anchor_num stays 0 so skillOver applies the damage
+do
+  local e, ctx, bs = run({"Wait", frames = 2})
+  e.runAll()
+  check(bs.m_anchor_num == 0 and #e.hits == 0 and e.over == 1, "no hits, one skillOver")
+end
+
+-- Instant nodes do not wait; effects and particles are removed after their frames and at finish
+do
+  local e = run({"Sequence", {"Effect", anim = "shouji_1", at = "target", frames = 30},
+    {"Particle", file = "particle_fly_up", frames = 5}, {"Shake", strength = 10, frames = 4},
+    {"Flash"}, {"Wait", frames = 10}})
+  e.runAll()
+  check(e.calls[1] == "effect shouji_1 target 0" and e.calls[2] == "particle particle_fly_up 0",
+    "effect and particle start at 0")
+  check(e.calls[#e.calls] == "over 10", "instant nodes take no time")
+  check(e.removed.fx1 ~= nil and e.removed.p2 ~= nil, "handles removed")
+  check(e.undone.shake == 1 and e.undone.flash == 1, "shake and flash undone once")
+end
+
+-- Dim and camera take their frames and are undone at the end
+do
+  local e = run({"Sequence", {"Dim", alpha = 150, frames = 6}, {"Camera", zoom = 1.2, focus = "self", frames = 6}})
+  e.runAll()
+  check(e.calls[#e.calls] == "over 12", "dim and camera take their frames")
+  check(e.undone.dim == 1 and e.undone.camera == 1, "dim and camera undone once")
+  check(e.unwatched == 1, "skip watcher removed")
+end
+
+-- Safety timer finishes a stuck tree once, firing the missing hits
+do
+  local e = run({"Sequence", {"Hit"}, {"Anim", section = "never", untilEnd = true}, {"Hit"}},
+    {sections = {never = 100000}, hurt = {10}})
+  e.runAll(tree_runner.MAX_FRAMES)
+  check(e.over == 1, "safety timer calls skillOver once")
+  check(#e.hits == 2 and e.hits[2].last, "missing hit fired at finish")
+  e.runAll()
+  check(e.over == 1, "late callbacks do nothing after finish")
+  check(#e.hits == 2, "no extra hit after finish")
+end
+
+-- Skip undoes the screen state and never calls skillOver
+do
+  local e = run({"Sequence", {"Dim", alpha = 100, frames = 4}, {"Wait", frames = 50}, {"Hit"}})
+  e.runAll(10)
+  e.skipCb()
+  e.runAll()
+  check(e.over == 0, "no skillOver after skip")
+  check(e.undone.dim == 1, "dim undone at skip")
+  check(#e.hits == 0, "no hit after skip")
+end
+
+-- Anchors: wav goes to the scene, bao and shock_screen are ignored
+do
+  local e = run({"Wait", frames = 1})
+  e.anchorCb('{"type":"wav","res":"bao"}')
+  e.anchorCb('{"type":"bao","mode":2,"number":7}')
+  e.anchorCb('{"type":"shock_screen"}')
+  local anchors = 0
+  for _, c in ipairs(e.calls) do if c:find("^anchor ") then anchors = anchors + 1 end end
+  check(anchors == 1, "only wav anchors reach the scene")
+end
+
+-- An unknown kind is skipped, it does not stall the skill
+do
+  local e = run({"Sequence", {"Jump"}, {"Wait", frames = 1}})
+  e.runAll()
+  check(e.over == 1, "unknown kind skipped")
+end
+
+if failures > 0 then
+  print(failures .. " failure(s)")
+  os.exit(1)
+end
+print("ok")
