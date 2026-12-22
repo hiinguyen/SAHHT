@@ -84,6 +84,20 @@ TMPDIR=$PWD/build/tmp python3 -m tools.patch_assets --apk build/device/installed
 - Preview with `sam_render.render_frames(..., window=(-330, -470, 950, 260))`; effects reach far from the hero's 150 x 200 canvas.
 - Tests: `python3 -I -m unittest discover -s tests -t . -p "test_sam*.py"` and the tests of each tool.
 
+## Writing a skill as a behavior tree
+
+- A skill file with a `tree` field runs through `skill_effect/skill_tree.lua` instead of the old track fields; the format and the node table (the same as `KINDS` in `tools/skill_tree.py`) are in `docs/superpowers/specs/2026-12-21-skill-behavior-tree-design.md`, examples in `server/tools/client_lua/skill_effect/ironman/`.
+- Hits come from `Hit` nodes only.
+  Of the `.sam` file's anchors only those whose type is `wav` play for a tree skill; `bao`, `beiji`, `shock_screen` and `baiping` are ignored, so use `Hit`, `Shake` and `Flash` nodes instead.
+- Each `Hit` passes the skill's hit count and its own index to `anchorAllCall`, with the amounts scaled so it deals exactly the runner's split; the damage label counts up to the full total and death plays on the last hit only.
+- Tree frames are whole numbers and run on the art's clock (`skill_tree.newClock`): like `zcAnimNode::update`, one frame per render tick at most and the leftover time is dropped, so a frame lasts two ticks at 60 fps and normal speed, and fast speed gains little when the device renders at 30 fps.
+  Wall-time delays drift ahead of the section; never time a node with `performWithDelay`.
+- An `Anim` rhythm below 1 does not speed the tree clock: the art advances at most one frame per render tick, so a section played with `rhythm = 0.5` and `untilEnd` may take as many tree frames as at rhythm 1 on a 30 fps device.
+  `rhythm = 0` holds a frame; the validator refuses it with `untilEnd`, which would never end.
+- No pilot uses `Effect` yet, so the engine's `e.effect` (looping creation, removal by the runner, flip for camp -1) is not verified on a device; check it on the emulator the first time a tree uses one.
+- Check a tree: `SAHHT_DECOMPILED=... python3 -m tools.skill_tree check <file> --anim <anim>`.
+- Pack with `tools.patch_assets --lua assets/lua/skill_effect/<path>=tools/client_lua/skill_effect/<path>`; the runner and its engine must be in the APK once.
+
 ## Putting it on a device
 
 ```

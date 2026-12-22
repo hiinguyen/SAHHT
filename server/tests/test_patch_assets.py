@@ -5,7 +5,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from tools import patch_assets
+from tools import patch_apk, patch_assets
 
 SIGNATURE_NAMES = {"META-INF/MANIFEST.MF", "META-INF/CERT.SF", "META-INF/CERT.RSA"}
 
@@ -66,6 +66,41 @@ class ReplaceTests(unittest.TestCase):
         for bad in ("no-equals", "=file", "entry="):
             with self.assertRaises(ValueError):
                 patch_assets.parse_replacements([bad])
+
+
+class LuaTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.src, self.dst = self.root / "in.apk", self.root / "out.apk"
+        _apk(self.src)
+        self.lua = self.root / "x.lua"
+        self.lua.write_text("return 1\n", encoding="utf-8")
+
+    def test_lua_pairs_are_encrypted_with_the_client_key(self):
+        pairs = patch_assets.parse_lua_pairs(["assets/lua/x.lua=%s" % self.lua])
+        blob = pairs["assets/lua/x.lua"]
+        self.assertTrue(blob.startswith(patch_apk.SIGNATURE))
+        self.assertEqual(patch_apk.decrypt(blob, patch_apk.LUA_KEY), b"return 1\n")
+
+    def test_lua_pairs_must_target_assets_lua(self):
+        with self.assertRaises(ValueError):
+            patch_assets.parse_lua_pairs(["assets/x.lua=%s" % self.lua])
+
+    def test_additions_are_appended_and_the_rest_is_unchanged(self):
+        patch_assets.replace_entries(self.src, self.dst, {}, {"assets/lua/new.lua": b"new"})
+        with zipfile.ZipFile(self.src) as old, zipfile.ZipFile(self.dst) as new:
+            self.assertEqual(new.read("assets/lua/new.lua"), b"new")
+            self.assertEqual(new.read("assets/keep.bin"), old.read("assets/keep.bin"))
+
+    def test_an_addition_that_already_exists_is_refused(self):
+        with self.assertRaises(ValueError):
+            patch_assets.replace_entries(self.src, self.dst, {}, {"assets/a.sam": b"x"})
+
+    def test_replacements_outside_the_apk_are_still_refused(self):
+        with self.assertRaises(ValueError):
+            patch_assets.replace_entries(self.src, self.dst, {"assets/missing.sam": b"x"})
 
 
 if __name__ == "__main__":
