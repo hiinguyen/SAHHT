@@ -163,7 +163,7 @@ def _check_value(spec, value):
         "num": (_is_num(value), "must be a number"),
         "pos": (_is_num(value) and value > 0, "must be a positive number"),
         "rate": (_is_num(value) and value >= 0, "must be a number 0 or more"),
-        "frames": (_is_num(value) and value >= 0, "must be a number of frames (0 or more)"),
+        "frames": (_is_int(value) and value >= 0, "must be a whole number of frames (0 or more)"),
         "count": (_is_int(value) and value >= 1, "must be a whole number 1 or more"),
         "alpha": (_is_int(value) and 0 <= value <= 255, "must be an integer 0-255"),
         "xy": (isinstance(value, dict) and set(value) == {1, 2} and all(_is_num(v) for v in value.values()),
@@ -199,6 +199,8 @@ def _walk(node, path, sections, asset_exists, errors, hits):
     if kind == "Anim":
         if ("frames" in params) == bool(params.get("untilEnd")):
             errors.append("%s: give exactly one of 'frames' and 'untilEnd'" % where)
+        if params.get("untilEnd") is True and params.get("rhythm") == 0:
+            errors.append("%s: 'rhythm' 0 holds the frame, so 'untilEnd' would never end" % where)
         if isinstance(params.get("section"), str) and params["section"] not in sections:
             errors.append("%s: no section %r in the animation" % (where, params["section"]))
     if kind == "Effect" and isinstance(params.get("anim"), str) and not asset_exists("anim", params["anim"]):

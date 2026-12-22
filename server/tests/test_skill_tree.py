@@ -119,8 +119,22 @@ class ValidateTests(unittest.TestCase):
     def test_a_non_numeric_frames_or_rhythm_is_an_error_not_a_crash(self):
         errors = self.errors('{"Sequence", {"Wait", frames = "x"}, {"Anim", section = "gongji2", untilEnd = true,'
                              ' rhythm = "x"}}')
-        self.assertIn("tree[2] Wait: 'frames' must be a number of frames (0 or more)", errors)
+        self.assertIn("tree[2] Wait: 'frames' must be a whole number of frames (0 or more)", errors)
         self.assertIn("tree[3] Anim: 'rhythm' must be a number 0 or more", errors)
+
+    def test_frames_must_be_whole_numbers(self):
+        errors = self.errors('{"Sequence", {"Wait", frames = 2.5}, {"Hit"}, {"Dim", alpha = 0, frames = 1.0},'
+                             ' {"Wait", frames = -1}, {"Wait", frames = 0}}')
+        self.assertIn("tree[2] Wait: 'frames' must be a whole number of frames (0 or more)", errors)
+        self.assertIn("tree[4] Dim: 'frames' must be a whole number of frames (0 or more)", errors)
+        self.assertIn("tree[5] Wait: 'frames' must be a whole number of frames (0 or more)", errors)
+        self.assertEqual(len(errors), 3, errors)
+
+    def test_until_end_with_rhythm_zero_never_ends(self):
+        self.assertIn("tree Anim: 'rhythm' 0 holds the frame, so 'untilEnd' would never end",
+                      self.errors('{"Anim", section = "gongji2", untilEnd = true, rhythm = 0}'))
+        self.assertEqual(self.errors('{"Anim", section = "gongji2", untilEnd = true, rhythm = 0.5}'), [])
+        self.assertEqual(self.errors('{"Anim", section = "qianjin", frames = 4, rhythm = 0}'), [])
 
 
 class LengthTests(unittest.TestCase):
@@ -244,13 +258,30 @@ class FilesTests(unittest.TestCase):
         self.assertFalse(exists("particle", "shouji_1"))
 
 
+def _default_decompiled(repo=Path(__file__).resolve().parents[2]):
+    """`<repo>/decompiled` when it holds the extracted APK, so the plain suite command checks the pilots."""
+    root = repo / "decompiled"
+    return str(root) if (root / "apk").is_dir() else None
+
+
+class DefaultDecompiledTests(unittest.TestCase):
+    def test_default_is_the_repo_decompiled_folder_only_when_it_has_apk(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            self.assertIsNone(_default_decompiled(repo))
+            (repo / "decompiled").mkdir()
+            self.assertIsNone(_default_decompiled(repo))
+            (repo / "decompiled/apk").mkdir()
+            self.assertEqual(_default_decompiled(repo), str(repo / "decompiled"))
+
+
 class PilotTests(unittest.TestCase):
     """The pilot skill files validate against the shipped animation, when the client is extracted."""
 
     def test_ironman_skills(self):
-        root = os.environ.get("SAHHT_DECOMPILED")
+        root = os.environ.get("SAHHT_DECOMPILED") or _default_decompiled()
         if not root:
-            self.skipTest("SAHHT_DECOMPILED is not set")
+            self.skipTest("SAHHT_DECOMPILED is not set and <repo>/decompiled has no apk/")
         files = sorted(Path(__file__).resolve().parent.parent.glob(
             "tools/client_lua/skill_effect/ironman/ironman_s*.lua"))
         if not files:
