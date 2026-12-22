@@ -42,8 +42,8 @@ local function fakeEngine(opts)
   function e.onAnchor(cb) e.anchorCb = cb end
   function e.playAnchor(s) record("anchor", s) end
   function e.moveTo(to, ox, oy, frames, jump, done) record("move", to, ox, oy, e.now); e.delay(frames, done) end
-  function e.hit(amounts, mode, isLast)
-    e.hits[#e.hits + 1] = {amounts = amounts, mode = mode, last = isLast, t = e.now}
+  function e.hit(amounts, mode, isLast, index, count)
+    e.hits[#e.hits + 1] = {amounts = amounts, mode = mode, last = isLast, index = index, count = count, t = e.now}
   end
   local handles = 0
   function e.effect(anim, at) handles = handles + 1; record("effect", anim, at, e.now); return "fx" .. handles end
@@ -104,6 +104,48 @@ do
   check(e.hits[1].mode == 1 and e.hits[2].mode == 2, "mode given, default 2")
   check(not e.hits[1].last and e.hits[3].last, "only the last hit is last")
   check(bs.m_anchor_index == 3, "anchor index counts fired hits")
+  for i = 1, 3 do
+    check(e.hits[i].index == i - 1 and e.hits[i].count == 3,
+      "hit " .. i .. " is index " .. (i - 1) .. " of 3: " .. tostring(e.hits[i].index) .. "/" .. tostring(e.hits[i].count))
+  end
+end
+
+-- The client's anchorAllCall (game_battle_scene.lua): it adds 1 to the index, then deals floor(v / num)
+-- before the last hit and v - (num - 1) * floor(v / num) on the last.
+local function clientDeals(v, num, index)
+  index = index + 1
+  if index == num then return v - (num - 1) * math.floor(v / num) end
+  if index < num then return math.floor(v / num) end
+  return 0
+end
+
+-- Scaled amounts make anchorAllCall deal exactly the runner's amount on every hit
+do
+  for _, case in ipairs({{hurt = {372, 0}, hits = 7}, {hurt = {100, 50}, hits = 3}, {hurt = {10.5}, hits = 4},
+                         {hurt = {-30}, hits = 2}, {hurt = {7}, hits = 1}}) do
+    local tree = {"Sequence"}
+    for _ = 1, case.hits do tree[#tree + 1] = {"Hit"} end
+    local e = run(tree, {hurt = case.hurt})
+    e.runAll()
+    local dealt = {}
+    for _, h in ipairs(e.hits) do
+      local scaled = tree_runner.anchorAmounts(h.amounts, h.index, h.count)
+      for k, a in ipairs(h.amounts) do
+        local got = clientDeals(scaled[k], h.count, h.index)
+        check(math.abs(got - a) < 1e-9, "client deals the runner's amount " .. a .. ", got " .. got)
+        dealt[k] = (dealt[k] or 0) + got
+      end
+    end
+    for k, total in ipairs(case.hurt) do
+      check(math.abs(dealt[k] - total) < 1e-9, "client total " .. dealt[k] .. " equals " .. total)
+    end
+  end
+  local w = run({"Sequence", {"Hit", share = 1}, {"Hit", share = 3}}, {hurt = {101}})
+  w.runAll()
+  for _, h in ipairs(w.hits) do
+    local scaled = tree_runner.anchorAmounts(h.amounts, h.index, h.count)
+    check(clientDeals(scaled[1], h.count, h.index) == h.amounts[1], "weighted hit dealt exactly")
+  end
 end
 
 -- Shares weight the split
@@ -275,7 +317,20 @@ do
   check(e.hits[1].amounts[1] == 75 and e.hits[2].amounts[1] == 25, "finish replay splits 75/25 by share")
   check(e.hits[1].mode == 1 and e.hits[2].mode == 2, "finish replay keeps each hit's mode")
   check(not e.hits[1].last and e.hits[2].last, "last replayed hit is the last one")
+  check(e.hits[1].index == 0 and e.hits[2].index == 1 and e.hits[2].count == 2,
+    "finish replay passes index 0 and 1 of 2")
   check(e.over == 1, "one skillOver")
+end
+
+-- A replay after some hits fired continues the indices
+do
+  local e = run({"Sequence", {"Hit"}, {"Anim", section = "never", untilEnd = true}, {"Hit"}, {"Hit"}},
+    {sections = {never = 100000}, hurt = {90}})
+  e.runAll(tree_runner.MAX_FRAMES)
+  check(#e.hits == 3, "three hits after the replay")
+  for i = 1, 3 do
+    check(e.hits[i].index == i - 1 and e.hits[i].count == 3, "replayed hit " .. i .. " has index " .. (i - 1))
+  end
 end
 
 -- Frame clock: like zcAnimNode::update, at most one frame per tick and the leftover time is dropped

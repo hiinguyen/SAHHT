@@ -86,10 +86,18 @@ function E.new(scene, bs)
     anchorAll(strValue, bs.m_hurtValueTable, bs.m_anchor_num, bs.m_anchor_index, {}, {})
   end
 
-  function e.hit(amounts, mode, isLast)
-    local adds = isLast and (bs.m_add_object_table or {}) or {}
-    local addValues = isLast and (bs.m_addValueTable or {}) or {}
-    anchorAll('{"type":"bao","mode":' .. tostring(mode) .. '}', amounts, 1, 0, adds, addValues)
+  -- Hit `index` (0-based) of `count`: anchorAllCall gets the real count and index so its running
+  -- total, death check and MISS sprites behave as on a bao track; the amounts are scaled so that it
+  -- deals exactly the runner's amounts (skill_tree.anchorAmounts). Heals go with the last hit only.
+  function e.hit(amounts, mode, isLast, index, count)
+    local runner = require("skill_effect.skill_tree")
+    local adds, addValues = {}, {}
+    if isLast then
+      adds = bs.m_add_object_table or {}
+      addValues = runner.anchorAmounts(bs.m_addValueTable or {}, index, count)
+    end
+    anchorAll('{"type":"bao","mode":' .. tostring(mode) .. '}', runner.anchorAmounts(amounts, index, count),
+      count, index, adds, addValues)
   end
 
   function e.skillOver() bs:skillOver() end

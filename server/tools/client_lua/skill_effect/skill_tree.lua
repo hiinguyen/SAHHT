@@ -144,7 +144,27 @@ function M.fireHit(ctx, node)
     amounts[k] = amount
   end
   ctx.bs.m_anchor_index = h.fired
-  ctx.engine.hit(amounts, mode, last)
+  ctx.engine.hit(amounts, mode, last, h.fired - 1, h.count)
+end
+
+-- The values to give the client's anchorAllCall(..., num = count, index = index, ...) so that it deals
+-- exactly `amounts` on this hit. anchorAllCall first adds 1 to the index, then deals floor(v / num)
+-- on a hit before the last and v - (num - 1) * floor(v / num) on the last. Passing the real count
+-- and index (not num = 1) keeps its running-total label, its death check and its MISS sprites on the
+-- skill's last hit, as for a bao anchor track.
+-- Before the last hit the runner's amounts are whole numbers, so v = a * num gives floor(v / num) = a.
+-- On the last hit v = a + (num - 1) * floor(a) gives a for any a, whole or not.
+function M.anchorAmounts(amounts, index, count)
+  local out = {}
+  local last = index + 1 >= count
+  for k, a in pairs(amounts) do
+    if last then
+      out[k] = a + (count - 1) * math.floor(a)
+    else
+      out[k] = a * count
+    end
+  end
+  return out
 end
 
 START.Hit = function(node, ctx, done)
