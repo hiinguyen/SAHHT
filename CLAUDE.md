@@ -134,7 +134,7 @@ Python 3 standard library only (no pip installs).
 
 ```
 cd server
-python3 -I -m unittest discover -s tests -t .          # 620 tests, about 4 min (scrypt dominates)
+python3 -I -m unittest discover -s tests -t .          # 623 tests, about 4 min (scrypt dominates)
 python3 -m tools.audit_scope                            # client modules, views, buttons, cities vs data/scope_2018.json (--draft)
 python3 -m sahht_server.skill_spec data/skill_specs.json data/enemy_skill_specs.json   # validate the skill specs
 python3 -m tools.audit_enemy_skills                      # enemy skill ids vs specs
