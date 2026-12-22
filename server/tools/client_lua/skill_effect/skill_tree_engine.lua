@@ -32,15 +32,6 @@ function E.new(scene, bs)
   function e.delay(frames, cb) clock.after(frames, cb) end
 
   local tickId, skipCb
-  tickId = scheduler:scheduleScriptFunc(function(dt)
-    if scene.m_clickFlag and skipCb then
-      local f = skipCb
-      skipCb = nil
-      e.unwatch()
-      return f()
-    end
-    clock.tick(dt)
-  end, 0, false)
 
   function e.hurtValues() return bs.m_hurtValueTable or {} end
 
@@ -355,6 +346,18 @@ function E.new(scene, bs)
       tickId = nil
     end
   end
+
+  -- Scheduled last: if anything above throws, no tick is left running (the runner's setup guard
+  -- cannot unwatch an engine that was never returned).
+  tickId = scheduler:scheduleScriptFunc(function(dt)
+    if scene.m_clickFlag and skipCb then
+      local f = skipCb
+      skipCb = nil
+      e.unwatch()
+      return f()
+    end
+    clock.tick(dt)
+  end, 0, false)
 
   return e
 end
