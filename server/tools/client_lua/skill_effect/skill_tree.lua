@@ -228,6 +228,59 @@ function M.abort(ctx)
   cleanup(ctx)
 end
 
+-- Frame clock with the rule of zcAnimNode::update (libjinqu.so): each tick adds dt and, once the sum
+-- reaches the frame time, advances ONE frame and drops the leftover. A section therefore advances at
+-- most one frame per render tick, and a frame lasts a whole number of ticks (two at 60 fps and normal
+-- speed). Counting tree frames this way keeps Wait and Hit on the same clock as the art; wall-time
+-- delays ran ahead of the section (3830's hits landed before its missiles on the emulator).
+-- frameSeconds() is read on every tick, so a speed change applies at once.
+function M.newClock(frameSeconds)
+  local c = {frame = 0, acc = 0}
+  local timers, seq = {}, 0
+
+  function c.after(frames, cb)
+    if frames <= 0 then return cb() end
+    seq = seq + 1
+    timers[#timers + 1] = {at = c.frame + frames, seq = seq, cb = cb}
+  end
+
+  local function nextDue()
+    local best, bestIndex
+    for i, t in ipairs(timers) do
+      if t.at <= c.frame and (best == nil or t.at < best.at or (t.at == best.at and t.seq < best.seq)) then
+        best, bestIndex = t, i
+      end
+    end
+    if bestIndex then table.remove(timers, bestIndex) end
+    return best
+  end
+
+  -- Wall time of `frames` clock frames at the recent tick length, for tweens that must last as long
+  -- as the frames a node waits for.
+  local tickDt
+  function c.seconds(frames)
+    local fs = frameSeconds()
+    if not tickDt or tickDt <= 0 then return frames * fs end
+    local ticks = math.max(1, math.ceil(fs / tickDt - 1e-6))
+    return frames * ticks * tickDt
+  end
+
+  function c.tick(dt)
+    tickDt = tickDt and (tickDt * 0.8 + dt * 0.2) or dt
+    c.acc = c.acc + dt
+    if c.acc < frameSeconds() then return end
+    c.acc = 0
+    c.frame = c.frame + 1
+    local t = nextDue()
+    while t do
+      t.cb()
+      t = nextDue()
+    end
+  end
+
+  return c
+end
+
 function M.run(skill, bs, scene, engine)
   engine = engine or require("skill_effect.skill_tree_engine").new(scene, bs)
   local tree = type(skill) == "table" and skill.tree or nil

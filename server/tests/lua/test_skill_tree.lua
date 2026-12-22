@@ -278,6 +278,73 @@ do
   check(e.over == 1, "one skillOver")
 end
 
+-- Frame clock: like zcAnimNode::update, at most one frame per tick and the leftover time is dropped
+do
+  local fired = {}
+  local clock = tree_runner.newClock(function() return 0.5 / 24 end)
+  clock.after(1, function() fired[#fired + 1] = "a1" end)
+  clock.after(3, function() fired[#fired + 1] = "a3" end)
+  for _ = 1, 3 do clock.tick(1 / 60) end
+  check(clock.frame == 1 and #fired == 1 and fired[1] == "a1",
+    "60 fps at rhythm 0.5: a frame takes two ticks: frame " .. clock.frame)
+  for _ = 1, 3 do clock.tick(1 / 60) end
+  check(clock.frame == 3 and fired[2] == "a3", "frame 3 after six ticks")
+  local slow = tree_runner.newClock(function() return 0.5 / 24 end)
+  slow.after(50, function() fired[#fired + 1] = "slow" end)
+  slow.tick(1.0)
+  check(slow.frame == 1, "a long tick advances one frame only")
+  for _ = 1, 48 do slow.tick(1 / 30) end
+  check(fired[#fired] ~= "slow", "50 frames are not reached after 49 ticks")
+  slow.tick(1 / 30)
+  check(fired[#fired] == "slow", "50 frames at 30 fps take 50 ticks, as the section does")
+end
+
+-- Frame clock: a battle speed change applies on the next tick (frameSeconds is read every tick)
+do
+  local frameTime = 0.5 / 24
+  local clock = tree_runner.newClock(function() return frameTime end)
+  for _ = 1, 4 do clock.tick(1 / 60) end
+  check(clock.frame == 2, "normal speed at 60 fps: two frames after four ticks: " .. clock.frame)
+  clock.tick(1 / 60)
+  frameTime = 0.1 / 24
+  clock.tick(1 / 60)
+  check(clock.frame == 3, "fast speed: the pending half frame completes at once: " .. clock.frame)
+  for _ = 1, 5 do clock.tick(1 / 60) end
+  check(clock.frame == 8, "fast speed: one frame per tick: " .. clock.frame)
+  frameTime = 0.5 / 24
+  for _ = 1, 4 do clock.tick(1 / 60) end
+  check(clock.frame == 10, "back to normal speed: two ticks per frame: " .. clock.frame)
+end
+
+-- Frame clock: tween lengths follow the measured frame period (whole ticks per frame)
+do
+  local clock = tree_runner.newClock(function() return 0.5 / 24 end)
+  check(math.abs(clock.seconds(6) - 6 * 0.5 / 24) < 1e-9, "before any tick, the nominal frame time")
+  for _ = 1, 10 do clock.tick(1 / 60) end
+  check(math.abs(clock.seconds(6) - 6 * 2 / 60) < 1e-6, "60 fps, rhythm 0.5: two ticks per frame: "
+    .. clock.seconds(6))
+  for _ = 1, 30 do clock.tick(1 / 30) end
+  check(math.abs(clock.seconds(6) - 6 / 30) < 1e-3, "30 fps: one tick per frame: " .. clock.seconds(6))
+end
+
+-- Frame clock: callbacks run in order, may schedule more, and a zero delay runs at once
+do
+  local order = {}
+  local clock = tree_runner.newClock(function() return 0.01 end)
+  clock.after(2, function() order[#order + 1] = "b" end)
+  clock.after(1, function()
+    order[#order + 1] = "a"
+    clock.after(1, function() order[#order + 1] = "c" end)
+  end)
+  clock.after(2, function() order[#order + 1] = "b2" end)
+  clock.after(0, function() order[#order + 1] = "now" end)
+  check(order[1] == "now", "zero delay runs at once")
+  clock.tick(0.02)
+  clock.tick(0.02)
+  check(table.concat(order, ",") == "now,a,b,b2,c", "due callbacks in time then insertion order: "
+    .. table.concat(order, ","))
+end
+
 if failures > 0 then
   print(failures .. " failure(s)")
   os.exit(1)

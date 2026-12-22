@@ -1,6 +1,7 @@
 -- Engine of skill_tree.lua: the cocos2d-x and battle-scene calls a tree node needs.
--- Every delay goes through performWithDelay on the battle layer, so the battle speed applies
--- and Skip (which stops that layer's actions) cancels pending callbacks.
+-- Tree time is counted on a frame clock (skill_tree.newClock) that advances like the attacker's
+-- section, one scheduler entry ticks it and polls Skip; the battle speed applies through
+-- public_config.action_rythm, read on every tick.
 local E = {}
 
 local CAMERA_LAYERS = {"m_battle_down_layer", "m_battle_layer", "m_battle_up_layer"}
@@ -16,18 +17,30 @@ function E.new(scene, bs)
   local layer = scene.m_battle_layer
   local win = CCDirector:sharedDirector():getWinSize()
   local scheduler = CCDirector:sharedDirector():getScheduler()
+  local clock = require("skill_effect.skill_tree").newClock(function()
+    return public_config.anim_durition * public_config.action_rythm
+  end)
 
-  local function seconds(frames) return getActionPerformTime(frames) end
+  -- Wall time of `frames` tree frames, the length of a tween that a node waits for on the clock.
+  local function seconds(frames) return clock.seconds(frames) end
   local function design(x, y)
     return x / 960 * win.width * public_config.anim_scale, y / 640 * win.height * public_config.anim_scale
   end
 
   function e.log(msg) cclog(msg) end
 
-  function e.delay(frames, cb)
-    if frames <= 0 then return cb() end
-    performWithDelay(layer, cb, seconds(frames))
-  end
+  function e.delay(frames, cb) clock.after(frames, cb) end
+
+  local tickId, skipCb
+  tickId = scheduler:scheduleScriptFunc(function(dt)
+    if scene.m_clickFlag and skipCb then
+      local f = skipCb
+      skipCb = nil
+      e.unwatch()
+      return f()
+    end
+    clock.tick(dt)
+  end, 0, false)
 
   function e.hurtValues() return bs.m_hurtValueTable or {} end
 
@@ -124,10 +137,11 @@ function E.new(scene, bs)
       return done()
     end
     if jump and jump > 0 then
-      performWithJump(node, done, seconds(frames), ccp(x, y), jump)
+      node:runAction(CCJumpTo:create(seconds(frames), ccp(x, y), jump, 1))
     else
-      performWithMove(node, done, seconds(frames), ccp(x, y))
+      node:runAction(CCMoveTo:create(seconds(frames), ccp(x, y)))
     end
+    e.delay(frames, done)
   end
 
   -- effects and particles -------------------------------------------------------
@@ -180,7 +194,7 @@ function E.new(scene, bs)
     local s = game_scene:getGameScene()
     if not s then return end
     s:stopAllActions()
-    local step = seconds(frames) * public_config.action_rythm / (times * 2)
+    local step = seconds(frames) / (times * 2)
     local arr = CCArray:create()
     for i = 1, times do
       arr:addObject(CCMoveTo:create(step, ccp(0, -strength)))
@@ -225,13 +239,13 @@ function E.new(scene, bs)
     local stale = dimDone
     dimDone = nil
     dimLayer:stopAllActions()
-    local t = seconds(frames) * public_config.action_rythm
-    if t <= 0 then
+    if frames <= 0 then
       dimLayer:setOpacity(alpha)
       done()
     else
       dimDone = done
-      dimLayer:runAction(CCSequence:createWithTwoActions(CCFadeTo:create(t, alpha), CCCallFunc:create(settleDim)))
+      dimLayer:runAction(CCFadeTo:create(seconds(frames), alpha))
+      e.delay(frames, function() if dimDone == done then settleDim() end end)
     end
     if stale then stale() end
   end
@@ -285,7 +299,7 @@ function E.new(scene, bs)
     local world = parentOfBattle:convertToWorldSpace(ccp(fx, fy))
     local stale = cameraDone
     cameraDone = nil
-    local t = seconds(frames) * public_config.action_rythm
+    local t = frames > 0 and seconds(frames) or 0
     for i, name in ipairs(CAMERA_LAYERS) do
       local l, s = scene[name], saved[name]
       stopCameraAction(name)
@@ -297,16 +311,15 @@ function E.new(scene, bs)
         l:setScale(s.scale * zoom)
         l:setPosition(ccp(tx, ty))
       else
-        local move = CCSpawn:createWithTwoActions(CCScaleTo:create(t, s.scale * zoom), CCMoveTo:create(t, ccp(tx, ty)))
-        local action = move
-        if i == #CAMERA_LAYERS then
-          action = CCSequence:createWithTwoActions(move, CCCallFunc:create(settleCamera))
-        end
+        local action = CCSpawn:createWithTwoActions(CCScaleTo:create(t, s.scale * zoom), CCMoveTo:create(t, ccp(tx, ty)))
         cameraActions[name] = action
         l:runAction(action)
       end
     end
-    if t > 0 then cameraDone = done end
+    if t > 0 then
+      cameraDone = done
+      e.delay(frames, function() if cameraDone == done then settleCamera() end end)
+    end
     if stale then stale() end
     if t <= 0 then done() end
   end
@@ -324,20 +337,14 @@ function E.new(scene, bs)
   end
 
   -- skip ---------------------------------------------------------------------------
-  local watchId
-  function e.watchSkip(cb)
-    watchId = scheduler:scheduleScriptFunc(function()
-      if scene.m_clickFlag then
-        e.unwatch()
-        cb()
-      end
-    end, 0.1, false)
-  end
+  function e.watchSkip(cb) skipCb = cb end
 
+  -- Stops the clock: called by the runner's cleanup (finish or Skip), after which nothing is pending.
   function e.unwatch()
-    if watchId then
-      scheduler:unscheduleScriptEntry(watchId)
-      watchId = nil
+    skipCb = nil
+    if tickId then
+      scheduler:unscheduleScriptEntry(tickId)
+      tickId = nil
     end
   end
 
