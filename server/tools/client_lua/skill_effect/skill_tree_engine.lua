@@ -1,0 +1,321 @@
+-- Engine of skill_tree.lua: the cocos2d-x and battle-scene calls a tree node needs.
+-- Every delay goes through performWithDelay on the battle layer, so the battle speed applies
+-- and Skip (which stops that layer's actions) cancels pending callbacks.
+local E = {}
+
+local CAMERA_LAYERS = {"m_battle_down_layer", "m_battle_layer", "m_battle_up_layer"}
+local TOP_Z = 100000
+local DIM_Z = -100000
+
+function E.new(scene, bs)
+  local e = {}
+  local attacker = bs.m_attack_object
+  local node = attacker.animNode
+  local camp = attacker.camp or bs.m_camp or 1
+  local layer = scene.m_battle_layer
+  local win = CCDirector:sharedDirector():getWinSize()
+  local scheduler = CCDirector:sharedDirector():getScheduler()
+
+  local function seconds(frames) return getActionPerformTime(frames) end
+  local function design(x, y)
+    return x / 960 * win.width * public_config.anim_scale, y / 640 * win.height * public_config.anim_scale
+  end
+
+  function e.log(msg) cclog(msg) end
+
+  function e.delay(frames, cb)
+    if frames <= 0 then return cb() end
+    performWithDelay(layer, cb, seconds(frames))
+  end
+
+  function e.hurtValues() return bs.m_hurtValueTable or {} end
+
+  -- sections ---------------------------------------------------------------
+  local pendingEnd
+  node:registerScriptTapHandler(function(animNode, theId, label)
+    if pendingEnd then
+      local f = pendingEnd
+      pendingEnd = nil
+      f()
+    else
+      animNode:playSection(label)
+    end
+  end)
+
+  function e.playSection(name, rhythm)
+    pendingEnd = nil
+    game_util:playSection(node, name, attacker.aniState)
+    node:setRhythm(rhythm * public_config.action_rythm)
+  end
+
+  function e.onSectionEnd(cb) pendingEnd = cb end
+
+  -- anchors and hits ---------------------------------------------------------
+  local function anchorAll(strValue, hurts, num, index, adds, addValues)
+    return scene:anchorAllCall(strValue, bs.m_enemy_object_table, hurts, bs.m_attack_effect, num, index,
+      adds, addValues, false, bs.params.currentFrameData)
+  end
+
+  function e.onAnchor(cb)
+    node:registerScriptAnchor(function(animNode, theId, strValue) cb(strValue) end)
+  end
+
+  function e.playAnchor(strValue)
+    anchorAll(strValue, bs.m_hurtValueTable, bs.m_anchor_num, bs.m_anchor_index, {}, {})
+  end
+
+  function e.hit(amounts, mode, isLast)
+    local adds = isLast and (bs.m_add_object_table or {}) or {}
+    local addValues = isLast and (bs.m_addValueTable or {}) or {}
+    anchorAll('{"type":"bao","mode":' .. tostring(mode) .. '}', amounts, 1, 0, adds, addValues)
+  end
+
+  function e.skillOver() bs:skillOver() end
+
+  -- positions ----------------------------------------------------------------
+  local function points(at)
+    local out = {}
+    if at == "target" then
+      for _, enemy in ipairs(bs.m_enemy_object_table or {}) do
+        if enemy.animNode then
+          local x, y = enemy.animNode:getPosition()
+          out[#out + 1] = {x = x, y = y}
+        end
+      end
+    elseif at == "center" then
+      local c = (bs.m_attackCenterPosTable or {})[3]
+      out[1] = c and {x = c.x, y = c.y} or {x = win.width / 2, y = win.height / 2}
+    end
+    if #out == 0 then
+      local x, y = node:getPosition()
+      out[1] = {x = x, y = y}
+    end
+    return out
+  end
+
+  function e.moveTo(to, ox, oy, frames, jump, done)
+    local x, y
+    if to == "screen" then
+      x, y = ox / 960 * win.width, oy / 640 * win.height
+      if camp == -1 then x = win.width - x end
+    else
+      local base
+      if to == "home" then
+        base = bs.m_realPos
+      elseif to == "target" then
+        base = (bs.m_attackPosTable or {})[1] or bs.m_realPos
+      end
+      local bx, by
+      if base then bx, by = base.x, base.y else bx, by = node:getPosition() end
+      local dx, dy = design(ox, oy)
+      x, y = bx + dx * camp, by + dy
+    end
+    if frames <= 0 then
+      node:setPosition(ccp(x, y))
+      return done()
+    end
+    if jump and jump > 0 then
+      performWithJump(node, done, seconds(frames), ccp(x, y), jump)
+    else
+      performWithMove(node, done, seconds(frames), ccp(x, y))
+    end
+  end
+
+  -- effects and particles -------------------------------------------------------
+  local function parentOf(name)
+    if name == "battle" then return layer end
+    if name == "down" then return scene.m_battle_down_layer end
+    return scene.m_battle_up_layer
+  end
+
+  local function place(n, p, ox, oy, parentName)
+    local dx, dy = design(ox, oy)
+    n:setPosition(ccp(p.x + dx * camp, p.y + dy))
+    parentOf(parentName):addChild(n, TOP_Z)
+  end
+
+  function e.effect(anim, at, ox, oy, parentName, rhythm)
+    local handle = {nodes = {}, alive = true}
+    for _, p in ipairs(points(at)) do
+      -- loop = true: the client removes the parent when a non-looping effect ends, which would
+      -- remove the battle layer; the runner removes the node through e.remove instead.
+      local n = game_util:createEffectAnim(anim, rhythm, true)
+      if n then
+        n:setAnchorPoint(ccp(0.5, 0))
+        if camp == -1 then n:setFlipX(true) end
+        place(n, p, ox, oy, parentName)
+        handle.nodes[#handle.nodes + 1] = n
+      end
+    end
+    return handle
+  end
+
+  function e.particle(file, at, ox, oy, parentName)
+    local handle = {nodes = {}, alive = true}
+    local n = game_util:createParticleSystemQuad({fileName = file})
+    if n then
+      place(n, points(at)[1], ox, oy, parentName)
+      handle.nodes[1] = n
+    end
+    return handle
+  end
+
+  function e.remove(handle)
+    if not handle.alive then return end
+    handle.alive = false
+    for _, n in ipairs(handle.nodes) do n:removeFromParentAndCleanup(true) end
+  end
+
+  -- screen ----------------------------------------------------------------------
+  function e.shake(strength, frames, times)
+    local s = game_scene:getGameScene()
+    if not s then return end
+    s:stopAllActions()
+    local step = seconds(frames) * public_config.action_rythm / (times * 2)
+    local arr = CCArray:create()
+    for i = 1, times do
+      arr:addObject(CCMoveTo:create(step, ccp(0, -strength)))
+      arr:addObject(CCMoveTo:create(step, ccp(0, 0)))
+    end
+    s:runAction(CCSequence:create(arr))
+  end
+
+  function e.resetShake()
+    local s = game_scene:getGameScene()
+    if s then
+      s:stopAllActions()
+      s:setPosition(ccp(0, 0))
+    end
+  end
+
+  function e.flash()
+    scene.m_colorLayer:setOpacity(255)
+    scene.m_colorLayer:runAction(CCFadeOut:create(0.1))
+  end
+
+  function e.resetFlash()
+    scene.m_colorLayer:stopAllActions()
+    scene.m_colorLayer:setOpacity(0)
+  end
+
+  -- A replaced dim or camera action would never call its done, so the displaced callback is
+  -- called once when its action is replaced or reset; callbacks run exactly once on every path.
+  local dimLayer, dimDone
+  local function settleDim()
+    local f = dimDone
+    dimDone = nil
+    if f then f() end
+  end
+
+  function e.dim(alpha, frames, done)
+    if not dimLayer then
+      dimLayer = CCLayerColor:create(ccc4(0, 0, 0, 0), win.width * 3, win.height * 3)
+      dimLayer:setPosition(ccp(-win.width, -win.height))
+      layer:addChild(dimLayer, DIM_Z)
+    end
+    local stale = dimDone
+    dimDone = nil
+    dimLayer:stopAllActions()
+    local t = seconds(frames) * public_config.action_rythm
+    if t <= 0 then
+      dimLayer:setOpacity(alpha)
+      done()
+    else
+      dimDone = done
+      dimLayer:runAction(CCSequence:createWithTwoActions(CCFadeTo:create(t, alpha), CCCallFunc:create(settleDim)))
+    end
+    if stale then stale() end
+  end
+
+  function e.resetDim()
+    if dimLayer then
+      dimLayer:removeFromParentAndCleanup(true)
+      dimLayer = nil
+    end
+    settleDim()
+  end
+
+  -- camera ------------------------------------------------------------------------
+  local saved, cameraActions, cameraDone = nil, {}, nil
+  local function settleCamera()
+    local f = cameraDone
+    cameraDone = nil
+    if f then f() end
+  end
+
+  function e.camera(zoom, focus, frames, done)
+    local f = points(focus)[1]
+    local world = layer:convertToWorldSpace(ccp(f.x, f.y))
+    if not saved then
+      saved = {}
+      for _, name in ipairs(CAMERA_LAYERS) do
+        local l = scene[name]
+        local x, y = l:getPosition()
+        saved[name] = {scale = l:getScale(), x = x, y = y}
+      end
+    end
+    local stale = cameraDone
+    cameraDone = nil
+    local t = seconds(frames) * public_config.action_rythm
+    for i, name in ipairs(CAMERA_LAYERS) do
+      local l, s = scene[name], saved[name]
+      local fp = l:getParent():convertToNodeSpace(world)
+      local ap = l:getAnchorPointInPoints()
+      local ax, ay = s.x + ap.x, s.y + ap.y
+      local tx, ty = s.x + (fp.x - ax) * (1 - zoom), s.y + (fp.y - ay) * (1 - zoom)
+      if cameraActions[name] then
+        l:stopAction(cameraActions[name])
+        cameraActions[name] = nil
+      end
+      if t <= 0 then
+        l:setScale(s.scale * zoom)
+        l:setPosition(ccp(tx, ty))
+      else
+        local move = CCSpawn:createWithTwoActions(CCScaleTo:create(t, s.scale * zoom), CCMoveTo:create(t, ccp(tx, ty)))
+        local action = move
+        if i == #CAMERA_LAYERS then
+          action = CCSequence:createWithTwoActions(move, CCCallFunc:create(settleCamera))
+        end
+        cameraActions[name] = action
+        l:runAction(action)
+      end
+    end
+    if t > 0 then cameraDone = done end
+    if stale then stale() end
+    if t <= 0 then done() end
+  end
+
+  function e.resetCamera()
+    if not saved then return end
+    for _, name in ipairs(CAMERA_LAYERS) do
+      local l, s = scene[name], saved[name]
+      if cameraActions[name] then l:stopAction(cameraActions[name]) end
+      l:setScale(s.scale)
+      l:setPosition(ccp(s.x, s.y))
+    end
+    saved, cameraActions = nil, {}
+    settleCamera()
+  end
+
+  -- skip ---------------------------------------------------------------------------
+  local watchId
+  function e.watchSkip(cb)
+    watchId = scheduler:scheduleScriptFunc(function()
+      if scene.m_clickFlag then
+        e.unwatch()
+        cb()
+      end
+    end, 0.1, false)
+  end
+
+  function e.unwatch()
+    if watchId then
+      scheduler:unscheduleScriptEntry(watchId)
+      watchId = nil
+    end
+  end
+
+  return e
+end
+
+return E
