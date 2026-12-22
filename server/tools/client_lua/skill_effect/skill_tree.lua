@@ -83,13 +83,29 @@ function M.start(node, ctx, done)
   end
 end
 
+-- Children that finish at once (Hit, Flash, Shake, ...) are started by the loop, not by a nested
+-- call from their done: a long run of instant nodes would otherwise nest one pcall per node and
+-- overflow the C stack (about 200 levels on the client).
 START.Sequence = function(node, ctx, done)
   local i = 1
+  local looping, advanced = false, false
   local function step()
-    i = i + 1
-    local child = node[i]
-    if child == nil then return done() end
-    M.start(child, ctx, guard(ctx, step))
+    if looping then
+      advanced = true
+      return
+    end
+    looping = true
+    repeat
+      advanced = false
+      i = i + 1
+      local child = node[i]
+      if child == nil then
+        looping = false
+        return done()
+      end
+      M.start(child, ctx, guard(ctx, step))
+    until not advanced or ctx.finished
+    looping = false
   end
   step()
 end
@@ -301,28 +317,52 @@ function M.newClock(frameSeconds)
   return c
 end
 
-function M.run(skill, bs, scene, engine)
-  engine = engine or require("skill_effect.skill_tree_engine").new(scene, bs)
-  local tree = type(skill) == "table" and skill.tree or nil
-  local hits = collectHits(tree, {list = {}, sumW = 0})
-  local ctx = {
-    engine = engine, bs = bs, scene = scene, finished = false,
-    undo = {}, undoOrder = {},
-    hurt = engine.hurtValues() or {},
-    hits = {
-      list = hits.list, count = #hits.list, fired = 0, sumW = hits.sumW,
-      delivered = {}, firedNodes = {},
-    },
+local function setup(ctx, skill, bs, scene, engine)
+  ctx.engine = engine or require("skill_effect.skill_tree_engine").new(scene, bs)
+  engine = ctx.engine
+  local hits = collectHits(ctx.tree, {list = {}, sumW = 0})
+  ctx.hurt = engine.hurtValues() or {}
+  ctx.hits = {
+    list = hits.list, count = #hits.list, fired = 0, sumW = hits.sumW,
+    delivered = {}, firedNodes = {},
   }
   bs.m_anchor_index = 0
   bs.m_anchor_num = #hits.list
   engine.onAnchor(function(strValue)
-    if not ctx.finished and type(strValue) == "string" and string.find(strValue, '"wav"', 1, true) then
+    if not ctx.finished and type(strValue) == "string" and string.find(strValue, '"type"%s*:%s*"wav"') then
       engine.playAnchor(strValue)
     end
   end)
   engine.watchSkip(function() M.abort(ctx) end)
   engine.delay(M.MAX_FRAMES, function() M.finish(ctx) end)
+end
+
+-- A setup that throws would leave the battle waiting for a skillOver that never comes: the skill ends
+-- at once instead, with the damage applied by skillOver (m_anchor_num 0) and the clock stopped.
+local function setupFailed(ctx, bs, err)
+  ctx.finished = true
+  local msg = "skill_tree: setup failed: " .. tostring(err)
+  local engine = ctx.engine
+  if engine and engine.log then
+    pcall(engine.log, msg)
+  elseif cclog then
+    pcall(cclog, msg)
+  end
+  if engine and engine.unwatch then pcall(engine.unwatch) end
+  bs.m_anchor_num = 0
+  local ok, overErr = pcall(function() bs:skillOver() end)
+  if not ok and cclog then pcall(cclog, "skill_tree: skillOver failed: " .. tostring(overErr)) end
+end
+
+function M.run(skill, bs, scene, engine)
+  local tree = type(skill) == "table" and skill.tree or nil
+  local ctx = {bs = bs, scene = scene, tree = tree, finished = false, undo = {}, undoOrder = {}}
+  local ok, err = pcall(setup, ctx, skill, bs, scene, engine)
+  if not ok then
+    setupFailed(ctx, bs, err)
+    return ctx
+  end
+  engine = ctx.engine
   if type(tree) ~= "table" then
     engine.log("skill_tree: skill has no tree table")
     M.finish(ctx)

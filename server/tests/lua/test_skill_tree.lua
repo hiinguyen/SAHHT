@@ -218,6 +218,66 @@ do
   check(anchors == 1, "only wav anchors reach the scene")
 end
 
+-- Only anchors whose type is wav pass; "wav" elsewhere in the JSON does not
+do
+  local e = run({"Wait", frames = 1})
+  e.anchorCb('{"type":"bao","res":"wav"}')
+  e.anchorCb('{"res":"wav","type":"beiji"}')
+  e.anchorCb('{"type" : "wav", "res":"x"}')
+  local anchors = 0
+  for _, c in ipairs(e.calls) do if c:find("^anchor ") then anchors = anchors + 1 end end
+  check(anchors == 1, "only type wav passes, got " .. anchors)
+end
+
+-- 300 instant nodes in a row run in a loop, not nested calls (the C stack holds about 200 pcalls)
+do
+  local tree = {"Sequence"}
+  for _ = 1, 300 do tree[#tree + 1] = {"Hit"} end
+  tree[#tree + 1] = {"Wait", frames = 2}
+  for _ = 1, 300 do tree[#tree + 1] = {"Flash"} end
+  local e = run(tree, {hurt = {600}})
+  e.runAll()
+  local logs = 0
+  for _, c in ipairs(e.calls) do if c:find("^log ") then logs = logs + 1 end end
+  check(#e.hits == 300 and e.hits[300].last, "300 hits fired: " .. #e.hits)
+  check(e.hits[1].t == 0 and e.hits[300].t == 0, "the hits fire at frame 0")
+  check(logs == 0, "no node failed: " .. logs)
+  check(e.over == 1 and e.calls[#e.calls] == "over 2", "the sequence finishes after its wait: " .. e.calls[#e.calls])
+end
+
+-- A Sequence nested in a Sequence, both finishing at once, still advances exactly once per child
+do
+  local e = run({"Sequence", {"Sequence", {"Hit"}, {"Hit"}}, {"Sequence"}, {"Hit"}, {"Wait", frames = 1}},
+    {hurt = {30}})
+  e.runAll()
+  check(#e.hits == 3 and e.hits[3].amounts[1] == 10 and e.over == 1, "nested instant sequences")
+end
+
+-- A setup that throws ends the skill at once with one skillOver and the clock stopped
+do
+  local e = fakeEngine({hurt = {10}})
+  e.watchSkip = function() error("watchSkip broke") end
+  local over = 0
+  local bs = {skillOver = function() over = over + 1 end}
+  tree_runner.run({tree = {"Sequence", {"Hit"}, {"Wait", frames = 5}}}, bs, {}, e)
+  e.runAll()
+  check(over == 1, "one skillOver after a failed setup: " .. over)
+  check(e.over == 0 and #e.hits == 0, "no tree work after a failed setup")
+  check(bs.m_anchor_num == 0, "skillOver applies the damage (m_anchor_num 0)")
+  check(e.unwatched == 1, "clock stopped after a failed setup")
+  local logged = false
+  for _, c in ipairs(e.calls) do if c:find("setup failed", 1, true) then logged = true end end
+  check(logged, "setup failure logged")
+end
+
+-- Without an engine the real one is built; outside the client it throws, and the skill still ends
+do
+  local over = 0
+  local bs = {skillOver = function() over = over + 1 end}
+  tree_runner.run({tree = {"Hit"}}, bs, {})
+  check(over == 1, "engine construction failure gives one skillOver: " .. over)
+end
+
 -- An unknown kind is skipped, it does not stall the skill
 do
   local e = run({"Sequence", {"Jump"}, {"Wait", frames = 1}})
